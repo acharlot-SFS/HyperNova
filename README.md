@@ -1,11 +1,10 @@
-# Nova
+# NovaVoice
 
-Voice typing for Windows: hold one button, talk, and your words are typed where the cursor is.
-When you want to, switch to command mode by voice and run the computer instead. Speech is
-recognised **on your own computer**: no account, no servers, no word limits.
+**Nova** is voice typing for Windows. Hold one button, talk, and your words are typed where the
+cursor is. When you want to, switch to command mode by voice and run the computer instead.
+Speech is recognised **on your own computer**: no account, no servers, no word limits.
 
-Nova is an original implementation inspired by dictation apps such as Infina. It shares no code,
-artwork or text with them.
+(NovaVoice is the name of this repository. The app itself and its spoken word are "Nova".)
 
 ## Quick start
 
@@ -13,168 +12,237 @@ Requires Windows 10/11 (64-bit), the .NET 10 SDK, a microphone, about 2.5 GB of 
 memory.
 
 Quit Nova first if it is running (right-click its icon in the notification area). Then, from this
-folder, build a self-contained copy:
+folder, build a self-contained copy and start it:
 
 ```powershell
 dotnet publish src\Nova.App -c Release -r win-x64 --self-contained true -o dist\Nova
 ```
 
-Then start it:
-
 ```powershell
 .\dist\Nova\Nova.exe
 ```
-
-Right-click Nova in the taskbar to pin it, and use **Settings → Start with Windows** if you want
-it always running.
 
 `scripts\publish.ps1`, `install.ps1` and `uninstall.ps1` automate this (tests, copy to
 `%LOCALAPPDATA%\Programs\NovaVoice`, Start menu entry). PowerShell's default `Restricted` policy
 refuses to run scripts; whether to allow them is your choice, and nothing above needs it.
 
-On first run, setup downloads the speech models (about 490 MB, once, verified by SHA-256), checks
-your microphone and gives you a box to practise in. Models go to
-`%LOCALAPPDATA%\NovaVoice\models`; settings and encrypted history to `%APPDATA%\NovaVoice`.
+On first run, setup downloads the speech detector and the standard speech model (about 461 MB,
+once, checked against their published fingerprints), tests your microphone and gives you a box
+to practise in. **Nothing else is ever downloaded unless you press Download for it.**
 
 ## Using it
 
 | To | Do this |
 | --- | --- |
 | Type with your voice | Hold **Right Alt**, talk, let go |
-| Switch to commands | Hold it and say “**Nova**” |
+| Switch to command mode | Hold it and say “**Nova**” first |
 | Type something without leaving command mode | Say “**type** see you at three” |
 | Switch back to typing | Say “**scribe**” on its own |
 
-The mode stays until you switch it, and Nova starts in typing mode. The notification-area icon
-and the switch at the bottom of the window show the mode and can change it too. “Type …” in
-command mode types the words at your pause and does not press Enter (say “send it” for that).
-Anything said after that pause is a command again. A bare “type” makes your next sentence the
-words.
+The microphone is open only while the button is held. Pressing some other key while holding it
+cancels.
 
-In **typing mode** nothing you say is obeyed. The one exception: if the first thing you say in a
-press is “Nova” (or begins with it), it switches. In **command mode** each command runs when you pause,
-so you can keep holding and say the next one. The microphone is only open while the button is held.
+**Typing mode** only types: nothing you say is obeyed, except that if the first thing you say in
+a press is “Nova” (or begins with it), it switches.
 
-The button and both switching words are yours to choose under **Settings**. A button can be a single key,
-a combination of up to four, or a middle or side mouse button. In a combination, other apps may
-see the keys pressed before the last one, so press modifiers (Ctrl, Shift, Alt, Win) first.
+**Command mode** carries out each command when you pause, so you can keep holding and say the
+next one. The mode stays until you switch back. Nova always starts in typing mode.
 
-**Phrases** lets you choose your own words for command mode: open an app or website, press
-keys, type some text, or run a built-in command. They come before the built-in ones. **Words**
-holds spellings and text shortcuts used while typing.
+- “Type …” types the words at your pause and does **not** press Enter; say “send it” for that.
+  Anything after that pause is a command again.
+- “Type” on its own makes your next sentence the words.
+- Before something hard to undo, Nova asks. Hold the button and say “yes” or “no”.
 
-A small marker above the taskbar appears while the button is held, with lines that follow your
-voice: blue when your words will be typed, coral when they will be obeyed (both can be changed
-under **Settings → Look**). A spinning ring appears if Nova needs more than a quarter of a second.
+You can also flip **Command Mode** with the switch at the top of the window or from the
+notification-area icon. That only changes the mode; nothing happens until you hold the button.
 
-Buttons, links and browser tabs can be **described** rather than named exactly (“click the gear
-icon”). A clear word match is pressed at once; otherwise the on-device model chooses from what is
-on screen and checks its choice, or presses nothing. With **Press things by name** on, the name
-alone is enough. Before pressing anything like Send, Delete, Pay or Sign out, Nova asks.
+The button and both switching words are yours to choose. A button can be a single key, a
+combination of up to four, or a middle or side mouse button. In a combination, other apps may see
+the keys pressed before the last one, so press modifiers (Ctrl, Shift, Alt, Win) first.
 
-## Saying it your own way
+### Things to say in command mode
 
-In command mode you don't need the exact command: “it's way too loud in here” turns the volume
-down. A small language model (Qwen2.5 1.5B, q4) runs inside Nova on the CPU. There is no server
-and no network call. Setting it up is under **Settings → Models** (1,066 MB, once, pinned by
-SHA-256, from Qwen's repository on Hugging Face).
+| Say | What happens |
+| --- | --- |
+| “open Chrome”, “open youtube dot com” | Opens or switches to an app or site |
+| “new tab”, “close tab”, “reopen tab”, “go back” | Works the browser |
+| “go to the Gmail tab” | Finds a tab you have open |
+| “click Reply”, “open the first result” | Presses something on screen |
+| “search for pizza near me” | Searches in the tab you are on |
+| “scroll down”, “scroll to the top” | Moves the page |
+| “send it”, “new line”, “press control shift t” | Presses keys |
+| “select all”, “delete the last word”, “scratch that” | Edits text |
+| “volume down”, “mute”, “next song” | Sound and music |
+| “minimize this”, “show desktop”, “lock screen”, “take a screenshot” | Runs the computer |
+| “new tab and then reload” | Two at once |
+
+“What can I say?” opens the full list. Buttons, links and tabs can be **described** rather than
+named exactly (“click the gear icon”): a clear word match is pressed at once, otherwise the
+on-device language model chooses from what is on screen, or presses nothing. With **Press things
+by name** on (off by default), the name alone is enough.
+
+## The marker on screen
+
+A small marker above the taskbar appears while the button is held.
+
+| You see | It means |
+| --- | --- |
+| Logo and moving lines, blue | Your words will be typed |
+| Logo and moving lines, coral | Your words will be obeyed |
+| Spinning ring, same colour | Still working (shown only after a quarter of a second) |
+| A short message | The result, or a question |
+| A warning triangle | Something went wrong |
+
+Both mode colours can be changed. The marker never takes the keyboard from the app you are in.
+
+## The window
+
+- **Home:** what Nova is doing, things you can say, your last three dictations (with Copy) and a
+  practice box.
+- **Phrases:** your own words for command mode, to open an app or website, press keys, type some
+  text or run a built-in command. They come before the built-in ones.
+- **Words:** spellings for names and jargon, and text shortcuts that expand while you type.
+- **Settings:**
+  - *Talking:* the button, both switching words, microphone, how much to tidy your words, longer
+    pauses.
+  - *Models:* the speech model and the optional language model.
+  - *Look:* mode colours, light, dark or match Windows (the default), the marker, sounds.
+  - *General:* asking before risky actions, pressing by name, start with Windows, history, data
+    folder, setup.
+
+Text on the pages can be highlighted and copied.
+
+## Dictation cleanup
+
+Typed text is tidied by rules on your computer: filler words are removed, changes of mind are
+followed (“meet at three, no, four” becomes “meet at four”), numbers and lists are written out
+properly, and terminals get terminal-friendly text. Choose Full, Lightly or Not at all.
+
+## Speech models
+
+Pick one under **Settings → Models**. All run on your computer.
+
+| Model | Download | Languages | Licence |
+| --- | --- | --- | --- |
+| Parakeet 110M (light) | 103 MB | English | CC BY 4.0 |
+| Canary 180M Flash (medium) | 147 MB | English | CC BY 4.0 |
+| **Parakeet 0.6B v2 (standard, default)** | 460 MB | English | CC BY 4.0 |
+| Parakeet 0.6B v3 | 465 MB | 25 European | CC BY 4.0 |
+
+Measured with two of Windows' synthetic voices, with and without added static. Expect different
+numbers with a real voice in a real room. Memory is for the speech recognizer only.
+
+| | Standard | Medium | Light |
+| --- | --- | --- | --- |
+| Memory, just loaded | 690 MB | 260 MB | 180 MB |
+| Memory after long dictation | 1,240 MB | 640 MB | 470 MB |
+| Words wrong, clean | 0.3% | 1.0% | 1.2% |
+| Words wrong, some noise | 0.2% | 2.9% | 1.2% |
+| Words wrong, loud noise | 2.2% | 3.9% | 6.4% |
+| 10 seconds of speech takes | 0.37 s | 0.64 s | 0.14 s |
+
+- **Light** punctuates less, so spoken changes of mind are not always applied.
+- **Medium** can invent words from noise alone. Nova passes it only what sounds like speech, which
+  stopped that in tests with static; a television or other people talking can still get through.
+  In one spoken check it misheard “new tab”.
+- The 25-language model has not been measured. Commands and cleanup rules are English only.
+
+**Memory.** The recognizer's working memory grows with long dictation. Recordings over 15 seconds
+are transcribed in pieces, cut at pauses, and after 30 quiet seconds Nova reloads the model to
+give the memory back (about a second and a half; a press made meanwhile is still recorded). With
+the standard model the whole app runs at about 1 GB, sometimes more.
+
+## Saying it your own way (optional)
+
+With a language model, you don't need the exact command in command mode: “it's way too loud in
+here” turns the volume down. It runs inside Nova on the CPU, with no server and no network call.
+Download one under **Settings → Models**; pressing **Use** turns the feature on.
+
+| Model | Download | Memory | Licence |
+| --- | --- | --- | --- |
+| Qwen2.5 1.5B | 1.0 GB | about 1.2 GB | Apache 2.0 |
+| Qwen2.5 3B | 2.0 GB | about 2.5 GB (estimate) | Qwen research licence, **not for commercial use** |
+| Qwen2.5 7B | 4.4 GB | about 5.5 GB (estimate) | Apache 2.0 |
 
 - Exact commands and your own phrases never touch the model, so they stay instant.
 - Dictation never reaches it.
 - The model can only reply with Nova's own commands (a grammar enforces it), and replies the words
   do not support are thrown away.
-- Anything it guesses that would send, delete, close or quit asks for “yes” first.
-- **Nothing it works out is remembered.** To make a phrase always do something, add it yourself
-  under Phrases.
+- Anything it guesses that would send, delete, close or quit asks first.
+- **Nothing it works out is remembered.** To make a phrase always do something, add it under
+  Phrases.
 
-**Less memory.** Under **Settings → Models**, “English, light” (Parakeet TDT 110M, a 103 MB
-download) loads in about 180 MB instead of 690 MB. It makes more mistakes, especially in noise, and
-punctuates less, so spoken self-corrections (“four, no, five”) are not always applied.
-
-“English, middle” (Canary 180M Flash, a 147 MB download) loads in about 260 MB and keeps
-punctuation, with accuracy between the two and slower results on long dictation. It can invent words
-from noise, so Nova passes it only what sounds like speech.
-
-Long dictation makes the speech model hold more memory. After 30 quiet seconds Nova reloads the
-model to give it back.
-
-**Larger models.** Settings also offers Qwen2.5 3B (2.0 GB) and 7B (4.4 GB); pick which one to use
-under **Model to use**. The 3B is under the Qwen *research* licence, **not for commercial use**; the
-1.5B and 7B are Apache 2.0. Neither larger model has been run or measured yet, and all figures
-below are for the 1.5B. To compare them, set `NOVA_REASONER` to `reasoner-3b` or `reasoner-7b`
-before running `nova-cli eval`, `report` or `choose`.
-
-**How often it is right.** Measured on typed requests written during development, on a Ryzen AI 9
-465 laptop:
+**How often it is right** (1.5B only; the larger two have not been run). Measured on typed
+requests written during development, on a Ryzen AI 9 465 laptop:
 
 | Set | Right | Notes |
 | --- | --- | --- |
 | First run, held back while writing the instructions | 28 of 36 (78%) | Model alone, before any fixes. The fairest figure for the model |
-| Same set now, whole route | 33 of 36 | Rules and command fixes were prompted by its failures |
-| Second set now, whole route | 32 of 33 | Likewise; written by the same author as the rules |
+| Same set later, whole route | 33 of 36 | Rules and command fixes were prompted by its failures |
+| Second set, whole route | 32 of 33 | Likewise; written by the same author as the rules |
 
-Expect less with a real voice, where recognition mistakes add to the model's. It took about 0.3 s
-per request (slowest 1.4 s), about 4 s to load, and about 1.2 GB of memory. It is weakest on
-direction words (“I can barely hear anything” turned the volume *down*).
-
-`tools\Nova.Cli\eval\results.md` lists phrases from an earlier version. Regenerate with
+It took about 0.3 s per request (slowest 1.4 s) and about 4 s to load. It is weakest on direction
+words (“I can barely hear anything” turned the volume *down*).
+`tools\Nova.Cli\eval\results.md` lists phrases from an earlier version; regenerate with
 `nova-cli report <out.md> <file.tsv>...`, or try your own wording with
-`nova-cli think "make it quieter"`.
+`nova-cli think "make it quieter"`. Set `NOVA_REASONER` to `reasoner-3b` or `reasoner-7b` to try a
+larger model with these.
 
-## What's different from Infina
+## Your data
 
-Nova is deliberately narrower: it is mainly for dictation, with commands as a mode you switch
-into. It has no hands-free listening, wake word, accounts, billing, teams, cloud sync, automatic
-updates or usage analytics. Dictation cleanup (fillers, changes of mind, punctuation, numbers,
-lists) is rule-based, so expect it to miss some phrasings a trained model would catch.
+Everything stays on the computer. Your voice is turned into text in memory and not kept.
+
+| What | Where |
+| --- | --- |
+| Downloaded models | `%LOCALAPPDATA%\NovaVoice\models` |
+| Settings | `%APPDATA%\NovaVoice\settings.json` |
+| History, phrases, spellings, shortcuts (encrypted for your Windows account) | `%APPDATA%\NovaVoice` |
+| Error log (never records what was said) | `%APPDATA%\NovaVoice\nova.log` |
+
+History can be switched off or erased under **Settings → General**. The only network use is
+downloading a model when you ask for it.
 
 ## Smart App Control: read this before running
 
 If Windows 11's **Smart App Control** is on, it can refuse to load programs it does not
 recognise, including ones you built yourself (“An Application Control policy has blocked this
-file”).
-
-**It is on, in enforce mode, on the development PC.** Verdicts are unpredictable: some builds ran
-and some were blocked, and at least one build that was blocked ran a few hours later. A blocked app
-closes immediately without a window.
+file”). With it enforced, verdicts during development were unpredictable: some builds ran, some
+were blocked, and at least one blocked build ran a few hours later. A blocked app closes
+immediately without a window.
 
 Your options:
 
 1. **Code-sign the build** with a certificate from a trusted authority (for example Azure
    Artifact Signing). This is the dependable fix, and it is needed anyway to give Nova to anyone
-   else. Sign `Nova.exe` and the `Nova*.dll` files in `dist\Nova`; sign any other file Windows
-   still reports.
+   else. Sign `Nova.exe` and the `Nova*.dll` files; sign any other file Windows still reports.
 2. **Turn Smart App Control off** (Windows Security → App & browser control). It works, but it
    lowers the protection of the whole PC and may not be reversible without resetting Windows, so
    check that first.
 
-Nova's scripts never change this setting, and the project does not try to get around it. The
-language model's `llama.cpp` files are unsigned too; they loaded on the development PC, which is
-no guarantee for the next build.
-
-To see what was blocked: Event Viewer → Applications and Services Logs → Microsoft → Windows →
+Nova's scripts never change this setting, and the project does not try to get around it. To see
+what was blocked: Event Viewer → Applications and Services Logs → Microsoft → Windows →
 CodeIntegrity → Operational, event 3077.
 
 ## Known limits
 
 - Windows blocks input into apps running as administrator.
 - Right Alt is AltGr on many international layouts; pick another button in Settings.
-- The default model is English. The multilingual model covers 25 European languages, but voice
-  commands and cleanup rules are English only.
+- With “type …” in command mode, a pause ends the typing; what follows is taken as a command.
 - Pressing by name depends on apps exposing their controls to Windows accessibility; some draw
   their own and cannot be read.
-- Not tested on ARM PCs.
+- One press records at most six minutes.
 - Everyday language is English only.
+- Not tested on ARM PCs.
 
 ## Development
 
 ```
 src/Nova.Core     cleanup, command parsing, typing/command modes, storage (no Windows code)
 src/Nova.Engine   microphone, speech models, the button, typing, UI Automation, orchestration
-src/Nova.App      WPF app: windows, status marker, tray, setup
+src/Nova.App      WPF app: window, on-screen marker, tray, setup
 tools/Nova.Cli    diagnostics and end-to-end checks
 tests/            unit tests for Nova.Core
-website/          static landing page (describes the earlier hands-free version)
+website/          static landing page (out of date: describes an earlier hands-free version)
 ```
 
 ```powershell
@@ -187,8 +255,8 @@ Checks that need real audio or a real desktop:
 dotnet build tools\Nova.Cli
 .\scripts\make-test-audio.ps1  # makes recordings with Windows' voices (needs scripts allowed)
 $cli = ".\tools\Nova.Cli\bin\Debug\net10.0-windows\win-x64\nova-cli.exe"
-& $cli models install all      # same download the app does
-& $cli models install reasoner # the everyday-language model
+& $cli models install all      # speech detector and standard model
+& $cli models install reasoner # the smallest language model
 & $cli doctor                  # read-only: mic, apps, volume, UI Automation, hooks
 & $cli live test-audio         # the whole engine on recordings; types nothing
 & $cli e2e                     # really types and clicks, inside its own test window only
@@ -198,14 +266,11 @@ $cli = ".\tools\Nova.Cli\bin\Debug\net10.0-windows\win-x64\nova-cli.exe"
 
 `Nova.exe --screenshots <folder>` renders every page to PNG with sample data.
 
-To preview the website, serve the `website` folder, for example
-`python -m http.server --directory website`.
-
 ## Credits
 
 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache 2.0) ·
 NVIDIA Parakeet TDT 0.6B and 110M and Canary 180M Flash (CC BY 4.0) · Silero VAD (MIT) ·
-[Qwen2.5 1.5B Instruct](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF) (Apache 2.0) ·
+[Qwen2.5](https://huggingface.co/Qwen) (1.5B and 7B Apache 2.0; 3B research licence) ·
 [llama.cpp](https://github.com/ggml-org/llama.cpp) and
 [LLamaSharp](https://github.com/SciSharp/LLamaSharp) (MIT) ·
 [NAudio](https://github.com/naudio/NAudio) (MIT)

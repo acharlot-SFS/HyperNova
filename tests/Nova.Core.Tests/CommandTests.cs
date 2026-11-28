@@ -30,7 +30,7 @@ public class CommandTests
         _ => action.GetType().Name,
     };
 
-    // Every phrase on Infina's public voice-command list.
+    // The everyday phrases the built-in commands must understand.
     [Theory]
     [InlineData("Send.", "send")]
     [InlineData("submit", "send")]
@@ -78,7 +78,7 @@ public class CommandTests
     [InlineData("previous song", "media PreviousTrack")]
     [InlineData("pause the music", "media Pause")]
     [InlineData("play music", "media Play")]
-    // Mac-only in Infina; supported here on Windows.
+    // Apps, sites and the screen.
     [InlineData("open youtube.com", "url https://youtube.com")]
     [InlineData("open youtube dot com", "url https://youtube.com")]
     [InlineData("open Chrome and go to x.com", "url https://x.com in chrome")]
