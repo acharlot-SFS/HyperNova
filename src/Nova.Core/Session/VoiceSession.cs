@@ -129,10 +129,15 @@ public sealed partial class VoiceSession(Func<SessionOptions> options, TimeProvi
     }
 
     /// <summary>
-    /// True if the utterance begins with the word that switches to commands;
-    /// <paramref name="rest"/> is anything said after it.
+    /// True if the word that switches to commands was said, and nothing else. A sentence that
+    /// merely begins with it is not a switch.
     /// </summary>
-    public bool IsCommandWord(string transcript, out string rest)
+    public bool IsCommandWord(string transcript) =>
+        StripCommandWord(LeadingNoise().Replace(transcript.Trim(), ""), out var rest) &&
+        CommandParser.Normalize(rest).Length == 0;
+
+    // True if the utterance begins with the command word; `rest` is what follows it.
+    private bool StripCommandWord(string text, out string rest)
     {
         rest = "";
         var word = CommandParser.Normalize(options().CommandWord);
@@ -142,19 +147,16 @@ public sealed partial class VoiceSession(Func<SessionOptions> options, TimeProvi
         var pattern = word == "nova"
             ? @"(?:novah?|no[\s,-]+va)"
             : string.Join(@"[\s,-]*", word.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(Regex.Escape));
-        var text = LeadingNoise().Replace(transcript.Trim(), "");
-        var match = Regex.Match(text, $@"^\W*(?:(?:hey|ok|okay)[\s,.]+)?{pattern}(?![\p{{L}}\p{{N}}'’])[\s,.:;!?-]*",
-            RegexOptions.IgnoreCase);
+        var match = Regex.Match(text, $@"^\W*{pattern}(?![\p{{L}}\p{{N}}'’])[\s,.:;!?-]*", RegexOptions.IgnoreCase);
         if (!match.Success) return false;
         rest = text[match.Length..];
         return true;
     }
 
-    // Said on its own, so a request that merely starts with the word does not switch.
-    private static bool IsTypingWord(string normalized, SessionOptions o)
+    // Said on its own, so a request that merely contains the word does not switch.
+    private static bool IsTypingWord(string said, SessionOptions o)
     {
         var word = CommandParser.Normalize(o.TypingWord);
-        var said = Courtesy().Replace(normalized, "");
         // "Scribe" on its own is often heard as "describe".
         return said == word || (word == "scribe" && said is "describe" or "scribed" or "scribes");
     }
@@ -177,11 +179,13 @@ public sealed partial class VoiceSession(Func<SessionOptions> options, TimeProvi
             if (_typeSaid is { } said && when > said + o.TypeWindow) _typeSaid = null;
 
             var whole = LeadingNoise().Replace(transcript.Trim(), "");
-            // Saying the command word first ("Nova, reload") is harmless.
-            var text = IsCommandWord(whole, out var after) ? after : whole;
+            // The switch back happens only for its word alone.
+            if (IsTypingWord(CommandParser.Normalize(whole), o)) return BackToTyping();
+
+            // Already in command mode, saying its word first ("Nova, reload") is harmless.
+            var text = StripCommandWord(whole, out var after) ? after : whole;
             var normalized = CommandParser.Normalize(text);
             if (normalized.Length == 0) return Outcome.Ignored;
-            if (IsTypingWord(normalized, o)) return BackToTyping();
 
             // After a bare "type", whatever comes next is words, not a command.
             if (_typeSaid is not null)
@@ -311,9 +315,6 @@ public sealed partial class VoiceSession(Func<SessionOptions> options, TimeProvi
     // "type" needs to be the first word; "typed", "typing" and "prototype" do not count.
     [GeneratedRegex(@"^\W*type(?![\p{L}\p{N}'-])[\s,.:;!?-]*", RegexOptions.IgnoreCase)]
     private static partial Regex TypePrefix();
-
-    [GeneratedRegex(@"^(?:(?:ok|okay|and|now) )+")]
-    private static partial Regex Courtesy();
 
     [GeneratedRegex(@"^(?:cancel|cancel that|never mind|nevermind)$")]
     private static partial Regex Abandon();

@@ -101,7 +101,7 @@ public sealed class SettingsPage : UserControl, IPage
         })));
         if (_keyNote.Length > 0) body.Children.Add(Ui.Text(_keyNote, "Hint"));
 
-        Word(body, "Say for commands", "Say it first, holding the button", "Command word",
+        Word(body, "Say for commands", "On its own, holding the button", "Command word",
             () => S.CommandWord, () => S.TypingWord, value => S.CommandWord = value);
         Word(body, "Say to type again", "Say it on its own", "Typing word",
             () => S.TypingWord, () => S.CommandWord, value => S.TypingWord = value);

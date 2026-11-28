@@ -63,7 +63,7 @@ public class EdgeCaseTests
                 Clean(sentence);
                 CleanupPipeline.Clean(sentence, new CleanupOptions { Target = TextTarget.Terminal });
                 CommandParser.TryParse(sentence, new ParserOptions { RemoteEnabled = true }, out _);
-                new VoiceSession(() => new SessionOptions()).IsCommandWord(sentence, out _);
+                new VoiceSession(() => new SessionOptions()).IsCommandWord(sentence);
                 new VoiceSession(() => new SessionOptions()).Command(sentence);
             });
             Assert.True(failure is null, $"“{sentence}” threw {failure}");

@@ -163,7 +163,7 @@ public sealed class SetupPage : UserControl
 
         var keys = Ui.Section(_panel, "One button to remember");
         keys.Children.Add(Ui.Text($"Hold {talk}, talk, let go. Your words appear at the cursor."));
-        keys.Children.Add(Ui.Text($"Hold it and say “{settings.CommandWord}” to give commands instead. Each one runs when you pause."));
+        keys.Children.Add(Ui.Text($"Hold it and say just “{settings.CommandWord}” to give commands instead. Each one runs when you pause."));
         keys.Children.Add(Ui.Text($"Hold it and say “{settings.TypingWord}” to go back to typing."));
 
         var body = Ui.Section(_panel, "Practise here");

@@ -35,25 +35,25 @@ public class SessionTests
         }));
 
     [Theory]
-    [InlineData("Nova", "Nova.", "")]
-    [InlineData("Nova", "Um, Nova.", "")]
-    [InlineData("Nova", "Okay Nova, open Chrome.", "open Chrome.")]
-    [InlineData("Nova", "Novah new tab", "new tab")]
-    [InlineData("Nova", "No, va.", "")]
-    [InlineData("computer take over", "Computer, take over.", "")]
-    public void HearsTheCommandWord(string word, string heard, string rest)
-    {
-        Assert.True(Session(new SessionOptions { CommandWord = word }).IsCommandWord(heard, out var after));
-        Assert.Equal(rest, after);
-    }
+    [InlineData("Nova", "Nova.")]
+    [InlineData("Nova", "Um, Nova.")]
+    [InlineData("Nova", "Novah")]
+    [InlineData("Nova", "No, va.")]
+    [InlineData("computer take over", "Computer, take over.")]
+    public void HearsTheCommandWordOnItsOwn(string word, string heard) =>
+        Assert.True(Session(new SessionOptions { CommandWord = word }).IsCommandWord(heard));
 
     [Theory]
+    [InlineData("Nova, open Chrome.")]
+    [InlineData("Okay Nova.")]
+    [InlineData("Hey, Nova.")]
+    [InlineData("Nova Nova.")]
     [InlineData("Please tell me about Nova tomorrow.")]
     [InlineData("November is busy.")]
     [InlineData("Nova's launch went well.")]
     [InlineData("No, valid point.")]
-    public void DictationThatOnlyMentionsItIsNotASwitch(string heard) =>
-        Assert.False(Session().IsCommandWord(heard, out _));
+    public void AnythingMoreThanTheWordIsNotASwitch(string heard) =>
+        Assert.False(Session().IsCommandWord(heard));
 
     [Theory]
     [InlineData("New tab.", "keys:Ctrl+T")]
@@ -76,8 +76,7 @@ public class SessionTests
     [Theory]
     [InlineData("Scribe.")]
     [InlineData("Describe.")]
-    [InlineData("Okay, scribe.")]
-    [InlineData("Nova, scribe.")]
+    [InlineData("Um, scribe.")]
     public void TheTypingWordOnItsOwnGoesBackToTyping(string heard)
     {
         var session = Session();
@@ -89,6 +88,9 @@ public class SessionTests
     [InlineData("Describe this picture.")]
     [InlineData("Scribe a note.")]
     [InlineData("Type mode.")]
+    [InlineData("Okay, scribe.")]
+    [InlineData("Nova, scribe.")]
+    [InlineData("Scribe please.")]
     public void ASentenceWithItDoesNotSwitch(string heard)
     {
         var session = Session();

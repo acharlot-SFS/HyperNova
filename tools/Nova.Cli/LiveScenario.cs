@@ -259,8 +259,8 @@ internal static class LiveScenario
 
             Fresh();
             Hold("mode_tab");
-            Check("“Nova, new tab” in one breath does both",
-                Eventually(() => Logged("DO    keys Ctrl+T")) && engine.CommandMode, Log());
+            Check("“Nova, new tab” in one breath is only typed: the word was not said by itself",
+                Eventually(() => Typed()) && !engine.CommandMode && !Logged("DO    keys Ctrl+T"), Log());
 
             Fresh();
             engine.SetCommandMode(true);

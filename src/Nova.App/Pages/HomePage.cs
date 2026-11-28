@@ -178,7 +178,7 @@ public sealed class HomePage : UserControl, IPage
         (string Title, string Detail)[] told =
         [
             ("Type with your voice", $"Click where the words should go, hold {key}, talk, then let go."),
-            ("Give commands", $"Hold {key} and say “{settings.CommandWord}”. Each command runs when you pause."),
+            ("Give commands", $"Hold {key}, say just “{settings.CommandWord}” and pause. Then each command runs when you pause."),
             ("Type without leaving", "In command mode, say “type” and your words. Say “send it” to send."),
             ("Go back to typing", $"Say “{settings.TypingWord}” on its own."),
         ];

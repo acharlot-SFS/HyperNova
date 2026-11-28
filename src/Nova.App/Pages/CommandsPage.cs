@@ -25,7 +25,7 @@ public sealed class CommandsPage : UserControl, IPage
         _panel.Children.Add(title);
         var intro = Ui.Text(
             $"Say these in command mode: hold {AppServices.KeyName(settings.PushToTalkKey)} and say " +
-            $"“{settings.CommandWord}” to switch. " +
+            $"just “{settings.CommandWord}” to switch. " +
             (anyWording
                 ? "You can also put things your own way."
                 : "Use wording close to this, or add your own under Phrases."), "Hint");

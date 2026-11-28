@@ -508,17 +508,11 @@ public sealed class NovaEngine : IDisposable
         switch (hold.Phase)
         {
             case Phase.Start:
-                // The first thing said may be the word that switches to commands.
+                // The word that switches to commands, said on its own before anything else.
                 var first = Transcribe(job.Samples);
                 if (VoiceSession.IsOnlyNoise(first)) return;
-                if (!_session.IsCommandWord(first, out var after))
-                {
-                    hold.Phase = Phase.Typing;
-                    return;
-                }
-
-                SwitchToCommands(hold);
-                if (CommandParser.Normalize(after).Length > 0) Obey(hold, after, job);
+                if (_session.IsCommandWord(first)) SwitchToCommands(hold);
+                else hold.Phase = Phase.Typing;
                 return;
 
             case Phase.Commands:
@@ -569,10 +563,9 @@ public sealed class NovaEngine : IDisposable
                 }
 
                 // Said too quietly or quickly to have been picked out on its own.
-                if (hold.Phase == Phase.Start && _session.IsCommandWord(heard, out var after))
+                if (hold.Phase == Phase.Start && _session.IsCommandWord(heard))
                 {
                     SwitchToCommands(hold);
-                    if (CommandParser.Normalize(after).Length > 0) Obey(hold, after, job);
                     return;
                 }
 

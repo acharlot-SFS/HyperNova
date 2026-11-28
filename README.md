@@ -35,15 +35,19 @@ to practise in. **Nothing else is ever downloaded unless you press Download for 
 | To | Do this |
 | --- | --- |
 | Type with your voice | Hold **Right Alt**, talk, let go |
-| Switch to command mode | Hold it and say “**Nova**” first |
+| Switch to command mode | Hold it and say just “**Nova**”, then pause |
 | Type something without leaving command mode | Say “**type** see you at three” |
 | Switch back to typing | Say “**scribe**” on its own |
 
 The microphone is open only while the button is held. Pressing some other key while holding it
 cancels.
 
-**Typing mode** only types: nothing you say is obeyed, except that if the first thing you say in
-a press is “Nova” (or begins with it), it switches.
+**A switch word only counts when it is said by itself**, followed by a pause or by letting go.
+“Nova, open Chrome” said in one breath is typed like any other sentence, and “okay, scribe” does
+not switch back.
+
+**Typing mode** only types: nothing you say is obeyed, apart from “Nova” by itself as the first
+thing in a press.
 
 **Command mode** carries out each command when you pause, so you can keep holding and say the
 next one. The mode stays until you switch back. Nova always starts in typing mode.
