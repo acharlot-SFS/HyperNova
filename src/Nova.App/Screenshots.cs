@@ -1,0 +1,133 @@
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Nova.App.Overlay;
+using Nova.Core.Commands;
+using Nova.Core.Data;
+using Nova.Core.Text;
+using Nova.Engine;
+using Nova.Engine.Windows;
+
+namespace Nova.App;
+
+/// <summary>
+/// Developer aid: renders every page to PNG files with made-up data, without showing a window,
+/// using a throwaway data folder. Run with <c>Nova.exe --screenshots &lt;folder&gt;</c>.
+/// </summary>
+internal static class Screenshots
+{
+    public static void Render(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        var home = Path.Combine(Path.GetTempPath(), "nova-shots-" + Guid.NewGuid().ToString("N"));
+        Environment.SetEnvironmentVariable("NOVA_MODELS", AppPaths.Models);
+        Environment.SetEnvironmentVariable("NOVA_HOME", home);
+        try
+        {
+            var data = new DataStore(AppPaths.Data, new DpapiProtector());
+            data.Settings.OnboardingDone = true;
+            Sample(data);
+
+            var reasoner = new Nova.Engine.Reasoning.LocalReasoner();
+            using var engine = new NovaEngine(data, new ActionExecutor(new AppCatalog(), () => true), interpreter: reasoner);
+            // Loading on a worker thread: waiting for it here would otherwise deadlock the UI thread.
+            if (NovaEngine.ModelsInstalled(data.Settings)) Task.Run(engine.LoadAsync).GetAwaiter().GetResult();
+            var services = new AppServices(data, engine, reasoner);
+
+            foreach (var theme in new[] { AppTheme.Light, AppTheme.Dark })
+            {
+                data.Settings.Appearance = theme;
+                Theme.Apply(theme);
+                var window = new MainWindow(services) { Quitting = true };
+                // The size of the window's contents when it opens.
+                const double width = 1124, height = 741;
+                foreach (var page in new[] { "Home", "Phrases", "Words" })
+                {
+                    window.Navigate(page);
+                    Save(window, width, height, Path.Combine(folder, $"{theme}-{page}.png".ToLowerInvariant()));
+                }
+
+                foreach (var group in new[] { "Talking", "Models", "Look", "General" })
+                {
+                    window.ShowSettings(group);
+                    Save(window, width, height, Path.Combine(folder, $"{theme}-settings-{group}.png".ToLowerInvariant()));
+                }
+
+                window.ShowSetup();
+                Save(window, 1124, 741, Path.Combine(folder, $"{theme}-setup.png".ToLowerInvariant()));
+                window.Close();
+            }
+
+            var pill = new PillWindow();
+            var index = 0;
+            foreach (var notice in new[]
+                     {
+                         new Notice(NoticeKind.Listening, ""),
+                         new Notice(NoticeKind.Command, ""),
+                         new Notice(NoticeKind.Working, ""),
+                         new Notice(NoticeKind.Working, "") { InCommandMode = true },
+                         new Notice(NoticeKind.Question, "Press “Send” in Outlook? Say “yes” or “no”."),
+                         new Notice(NoticeKind.Success, "Typed"),
+                         new Notice(NoticeKind.Error, "Can't open the microphone"),
+                     })
+            {
+                pill.ShowNow(notice);
+                pill.SetLevel(0.08f);
+                pill.Step(1);
+                pill.Settle();
+                var content = (FrameworkElement)pill.Content;
+                // The window is a fixed size with the capsule at the bottom of it.
+                content.UpdateLayout();
+                Save(content, pill.Width, pill.Height, Path.Combine(folder, $"pill-{++index}.png"));
+                pill.Hide();
+            }
+
+            pill.Close();
+        }
+        finally
+        {
+            if (Directory.Exists(home)) Directory.Delete(home, recursive: true);
+        }
+    }
+
+    private static void Sample(DataStore data)
+    {
+        var now = DateTimeOffset.Now;
+        data.History.Add(new HistoryEntry { At = now.AddMinutes(-42), Text = "Hey Sam, the demo is Friday at 5 PM.", App = "Slack" });
+        data.History.Add(new HistoryEntry { At = now.AddMinutes(-8), Text = "Three things I need:\n1. The logo files\n2. The brand colors\n3. The homepage copy", App = "Outlook" });
+        data.History.Add(new HistoryEntry { At = now.AddMinutes(-2), Text = "Refactor the login flow but keep the animations.", App = "Terminal" });
+
+        data.Personal.Dictionary.Add(new DictionaryEntry { Word = "Kubernetes", SoundsLike = ["cooper netties", "cuber nettys"] });
+        data.Personal.Dictionary.Add(new DictionaryEntry { Word = "Priya", SoundsLike = ["pria"] });
+        data.Personal.Snippets.Add(new Snippet { Trigger = "my sign off", Text = "Thanks,\nJordan" });
+        data.Personal.Commands.Add(new CustomCommand { Phrase = "start my day", Kind = CustomKind.Open, Value = "https://mail.google.com" });
+        data.Personal.Commands.Add(new CustomCommand { Phrase = "fresh tab", Kind = CustomKind.Command, Value = "new tab and then reload" });
+    }
+
+    private static void Save(Window window, double width, double height, string path)
+    {
+        var root = (FrameworkElement)window.Content;
+        // A window that is never shown does not paint its own background.
+        var host = (System.Windows.Controls.Panel)root;
+        host.SetResourceReference(System.Windows.Controls.Panel.BackgroundProperty, "Bg");
+        System.Windows.Documents.TextElement.SetForeground(host, window.Foreground);
+        System.Windows.Documents.TextElement.SetFontFamily(host, window.FontFamily);
+        Save(root, width, height, path);
+    }
+
+    private static void Save(FrameworkElement element, double width, double height, string path)
+    {
+        element.Measure(new Size(width, height));
+        element.Arrange(new Rect(0, 0, width, height));
+        element.UpdateLayout();
+        // Let deferred layout and data templates run before painting.
+        element.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+
+        var bitmap = new RenderTargetBitmap((int)(width * 1.5), (int)(height * 1.5), 144, 144, PixelFormats.Pbgra32);
+        bitmap.Render(element);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var stream = File.Create(path);
+        encoder.Save(stream);
+    }
+}

@@ -1,0 +1,480 @@
+using System.Diagnostics;
+using System.Windows;
+using System.Windows.Controls;
+using Nova.Core.Data;
+using Nova.Core.Input;
+using Nova.Core.Text;
+using Nova.Engine.Audio;
+using Nova.Engine.Speech;
+
+namespace Nova.App.Pages;
+
+public sealed class SettingsPage : UserControl, IPage
+{
+    private readonly AppServices _services;
+    private readonly Action _runSetup;
+    private readonly StackPanel _left = new();
+    private readonly StackPanel _right = new();
+    private readonly StackPanel _groups = new();
+    private string _group = "Talking";
+
+    public SettingsPage(AppServices services, Action runSetup)
+    {
+        _services = services;
+        _runSetup = runSetup;
+
+        var title = Ui.Text("Settings", "PageTitle");
+        title.Margin = new Thickness(14, 0, 0, 16);
+        var side = new StackPanel { Children = { title, _groups } };
+        foreach (var name in new[] { "Talking", "Models", "Look", "General" })
+        {
+            var button = new RadioButton { Content = name, GroupName = "settings", IsChecked = name == _group };
+            button.SetResourceReference(StyleProperty, "Side");
+            button.Checked += (_, _) => Open(name);
+            _groups.Children.Add(button);
+        }
+
+        Content = Ui.Columns((side, 168), (_left, 0), (_right, 0));
+    }
+
+    private Settings S => _services.Settings;
+
+    private void Save() => _services.Data.SaveSettings();
+
+    // Rows with a download under way, kept so the progress stays put whatever else is looked at.
+    private readonly Dictionary<string, FrameworkElement> _downloads = [];
+
+    public void Open(string group)
+    {
+        _group = group;
+        foreach (var button in _groups.Children.OfType<RadioButton>())
+            button.IsChecked = (string)button.Content == group;
+        Refresh();
+    }
+
+    public void Refresh()
+    {
+        _left.Children.Clear();
+        _right.Children.Clear();
+        switch (_group)
+        {
+            case "Models":
+                SpeechModels();
+                LanguageModels();
+                break;
+            case "Look":
+                Marker();
+                Window_();
+                break;
+            case "General":
+                Commands();
+                Data();
+                break;
+            default:
+                Button();
+                Typing();
+                break;
+        }
+    }
+
+    // Stands for "Custom…" in the list; no key has this code.
+    private const HotkeyKind Custom = (HotkeyKind)(-1);
+
+    private bool _binding; // waiting for the new button
+    private string _keyNote = "";
+    private string _phraseNote = "";
+
+    private void Button()
+    {
+        var body = Ui.Section(_left, "Your button and words");
+        var offered = new[] { HotkeyKind.RightAlt, HotkeyKind.RightCtrl, HotkeyKind.CapsLock, HotkeyKind.F8, HotkeyKind.F9, HotkeyKind.RightShift };
+        var current = S.PushToTalkKey;
+        var options = offered.Append(current).Distinct()
+            .Select(k => (k, AppServices.KeyName(k)))
+            .Append((Custom, "Custom…"));
+
+        var hint = _binding ? "Hold the keys, then let go. Esc cancels." : "A key, or several together";
+        body.Children.Add(Ui.Row("Hold to talk", hint, Ui.Choice(options, current, "Talk button", chosen =>
+        {
+            if (chosen == Custom) Capture();
+            else Assign(chosen);
+        })));
+        if (_keyNote.Length > 0) body.Children.Add(Ui.Text(_keyNote, "Hint"));
+
+        Word(body, "Say for commands", "Say it first, holding the button", "Command word",
+            () => S.CommandWord, () => S.TypingWord, value => S.CommandWord = value);
+        Word(body, "Say to type again", "Say it on its own", "Typing word",
+            () => S.TypingWord, () => S.CommandWord, value => S.TypingWord = value);
+        if (_phraseNote.Length > 0) body.Children.Add(Ui.Text(_phraseNote, "Hint"));
+    }
+
+    private void Word(Panel body, string title, string hint, string name, Func<string> current, Func<string> other,
+        Action<string> set)
+    {
+        var box = new TextBox { Text = current(), Width = 190, VerticalAlignment = VerticalAlignment.Center };
+        System.Windows.Automation.AutomationProperties.SetName(box, name);
+        box.LostFocus += (_, _) =>
+        {
+            var value = box.Text.Trim();
+            if (value == current()) return;
+            if (Settings.WordProblem(value, other()) is { } problem) _phraseNote = problem;
+            else
+            {
+                set(value);
+                _phraseNote = "";
+                Save();
+            }
+
+            Refresh();
+        };
+        body.Children.Add(Ui.Row(title, hint, box));
+    }
+
+    private void Marker()
+    {
+        var body = Ui.Section(_left, "Mode colours");
+        Colour(body, "Voice typing", ["#35C9D6", "#4C8DFF", "#43C78A", "#9D8AFF"], S.VoiceColour, c => S.VoiceColour = c);
+        Colour(body, "Command mode", ["#FF6B61", "#FF5C7A", "#F0434F", "#FF8A3D"], S.CommandColour, c => S.CommandColour = c);
+        body.Children.Add(Ui.Text("The first swatch is the default. Or type any colour as #RRGGBB.", "Hint"));
+    }
+
+    private void Colour(Panel body, string title, string[] offered, string current, Action<string> set)
+    {
+        void Choose(string colour)
+        {
+            set(colour);
+            Save();
+            Refresh();
+        }
+
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
+        foreach (var colour in offered)
+        {
+            var dot = new System.Windows.Shapes.Ellipse
+            {
+                Width = 22,
+                Height = 22,
+                Fill = Overlay.PillWindow.Brush(colour),
+                StrokeThickness = 3,
+            };
+            if (colour == current) dot.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "Text");
+            var swatch = Ui.Button("", () => Choose(colour), "Link");
+            swatch.Content = dot;
+            swatch.Padding = new Thickness(5);
+            System.Windows.Automation.AutomationProperties.SetName(swatch, $"{title} {colour}");
+            row.Children.Add(swatch);
+        }
+
+        var box = new TextBox { Text = current, Width = 100, Margin = new Thickness(12, 0, 0, 0) };
+        System.Windows.Automation.AutomationProperties.SetName(box, title + " colour code");
+        box.LostFocus += (_, _) =>
+        {
+            var value = box.Text.Trim();
+            if (!value.StartsWith('#')) value = "#" + value;
+            if (Settings.IsColour(value) && !value.Equals(current, StringComparison.OrdinalIgnoreCase)) Choose(value.ToUpperInvariant());
+            else box.Text = current;
+        };
+        row.Children.Add(box);
+        body.Children.Add(Ui.Line(new StackPanel { Children = { Ui.Text(title), row } }));
+    }
+
+    private void Assign(HotkeyKind key)
+    {
+        S.PushToTalkKey = key;
+        _keyNote = "";
+        Save();
+        Refresh();
+    }
+
+    private void Capture()
+    {
+        if (_services.Hook is not { Installed: true } hook)
+        {
+            _keyNote = "Keys cannot be read: the keyboard shortcut is not set up. Restart Nova.";
+            Refresh();
+            return;
+        }
+
+        var window = Window.GetWindow(this);
+        // Switching away must not leave the next key pressed anywhere to be taken.
+        void Left(object? sender, EventArgs e) => hook.CancelCapture();
+
+        hook.CancelCapture();
+        if (window is not null) window.Deactivated += Left;
+        _binding = true;
+        _keyNote = "";
+        hook.CaptureNextKeys(keys => Dispatcher.BeginInvoke(() =>
+        {
+            if (window is not null) window.Deactivated -= Left;
+            if (!_binding) return;
+            _binding = false;
+
+            if (keys.Length > Hotkey.MostKeys) _keyNote = $"Use at most {Hotkey.MostKeys} keys together.";
+            else if (Hotkey.Combine(keys) is { } key && Hotkey.CanBind(key))
+            {
+                Assign(key);
+                if (AppServices.UsedForTyping(key))
+                    _keyNote = $"{AppServices.KeyName(key)} is normally used for typing. Check it is not one you need.";
+            }
+
+            Refresh();
+        }));
+        Refresh();
+    }
+
+    private void Typing()
+    {
+        var body = Ui.Section(_right, "Listening and typing");
+        var microphones = new List<(string, string)> { ("", "Windows default") };
+        microphones.AddRange(MicCapture.DeviceNames().Select(n => (n, n)));
+        if (S.Microphone.Length > 0 && microphones.All(m => m.Item1 != S.Microphone))
+            microphones.Add((S.Microphone, S.Microphone + " (not connected)"));
+        var mic = Ui.Choice(microphones, S.Microphone, "Microphone", value =>
+        {
+            S.Microphone = value;
+            Save();
+        });
+        mic.MaxWidth = 230;
+        body.Children.Add(Ui.Row("Microphone", "", mic));
+        body.Children.Add(Ui.Row("Tidy up my words", "Removes “um”, follows changes of mind",
+            Ui.Choice([(CleanupLevel.Full, "Full"), (CleanupLevel.Basic, "Lightly"), (CleanupLevel.Off, "Not at all")],
+                S.Cleanup, "Cleanup level", v =>
+                {
+                    S.Cleanup = v;
+                    Save();
+                })));
+        body.Children.Add(Ui.Row("Longer pauses", "Wait longer before acting on a command",
+            Ui.Switch(S.ThinkingPauses, "Thinking pauses", v =>
+            {
+                S.ThinkingPauses = v;
+                Save();
+            })));
+    }
+
+    private void SpeechModels()
+    {
+        var body = Ui.Section(_left, "Speech model");
+        var current = ModelPack.ChosenRecognizer(S.SpeechModel);
+        foreach (var pack in ModelPack.Recognizers)
+        {
+            body.Children.Add(ModelRow(pack, SpeechName(pack), About(pack), pack == current, () =>
+            {
+                S.SpeechModel = pack.Id;
+                Save();
+                Refresh();
+            }));
+        }
+    }
+
+    // The model's own name, with what it is for in brackets.
+    private static string SpeechName(ModelPack pack) =>
+        pack == ModelPack.Canary ? "Canary 180M Flash (English only, medium)"
+        : pack == ModelPack.ParakeetSmall ? "Parakeet 110M (English only, light)"
+        : pack == ModelPack.ParakeetMultilingual ? "Parakeet 0.6B v3 (25 European languages)"
+        : "Parakeet 0.6B v2 (English only, standard)";
+
+    private static string About(ModelPack pack) =>
+        pack == ModelPack.Canary
+            ? "Less memory and keeps punctuation, but more mistakes. Can invent words in a noisy room."
+        : pack == ModelPack.ParakeetSmall
+            ? "Least memory and quickest. More mistakes, weaker punctuation."
+        : pack == ModelPack.ParakeetMultilingual
+            ? "Same memory as standard."
+            : "Most accurate. About 700 MB of memory.";
+
+    private void LanguageModels()
+    {
+        var body = Ui.Section(_right, "Everyday language");
+        var installed = ModelPack.Reasoners.Where(ModelManager.IsInstalled).ToList();
+        var toggle = Ui.Switch(S.EverydayLanguage && installed.Count > 0, "Understand everyday phrasing", v =>
+        {
+            S.EverydayLanguage = v;
+            Save();
+            Refresh();
+        });
+        toggle.IsEnabled = installed.Count > 0;
+        body.Children.Add(Ui.Row("Say commands your own way",
+            installed.Count > 0 ? "Risky guesses ask first. Nothing is remembered." : "Download a model below first.",
+            toggle));
+
+        // With the switch off no model is in use; choosing one turns it on.
+        var current = S.EverydayLanguage
+            ? installed.FirstOrDefault(p => p.Id == S.LanguageModel) ?? installed.FirstOrDefault()
+            : null;
+        foreach (var pack in ModelPack.Reasoners)
+        {
+            body.Children.Add(ModelRow(pack, LanguageName(pack), Cost(pack), pack == current, () =>
+            {
+                S.LanguageModel = pack.Id;
+                S.EverydayLanguage = true;
+                Save();
+                Refresh();
+            }));
+        }
+
+        if (_services.Reasoner.Problem is { } problem)
+        {
+            var warning = Ui.Text(problem + ". Exact commands still work.", "Hint");
+            warning.SetResourceReference(TextBlock.ForegroundProperty, "Bad");
+            body.Children.Add(warning);
+        }
+    }
+
+    private static string LanguageName(ModelPack pack) => pack.Id switch
+    {
+        "reasoner-3b" => "Qwen2.5 3B (medium)",
+        "reasoner-7b" => "Qwen2.5 7B (largest)",
+        _ => "Qwen2.5 1.5B (light)",
+    };
+
+    // What choosing a language model costs. Only the 1.5B figures have been measured.
+    private static string Cost(ModelPack pack) => pack.Id switch
+    {
+        "reasoner-3b" => "About 2.5 GB of memory, slower. NOT for commercial use.",
+        "reasoner-7b" => "About 5.5 GB of memory, slowest.",
+        _ => "About 1.2 GB of memory, quickest.",
+    };
+
+    // One model: in use, ready to use, or to be downloaded.
+    private UIElement ModelRow(ModelPack pack, string name, string about, bool inUse, Action use)
+    {
+        if (!ModelManager.IsInstalled(pack))
+            return DownloadRow(pack, name, about);
+
+        if (!inUse) return Ui.Row(name, about, Ui.Button("Use", use));
+        var mark = Ui.Text("In use");
+        mark.FontWeight = FontWeights.SemiBold;
+        mark.VerticalAlignment = VerticalAlignment.Center;
+        mark.SetResourceReference(TextBlock.ForegroundProperty, "Accent");
+        return Ui.Row(name, about, mark);
+    }
+
+    private UIElement DownloadRow(ModelPack pack, string title, string about)
+    {
+        if (_downloads.TryGetValue(pack.Id, out var running))
+        {
+            (running.Parent as Panel)?.Children.Remove(running);
+            return running;
+        }
+
+        var size = pack.TotalBytes >= 1_000_000_000 ? $"{pack.TotalBytes / 1_073_741_824.0:0.0} GB" : $"{pack.TotalBytes / 1_048_576.0:0} MB";
+        var bar = new ProgressBar { Maximum = 100, Visibility = Visibility.Collapsed, Margin = new Thickness(0, 6, 0, 0) };
+        var status = Ui.Text($"{about} {size} from {pack.Source}.", "Hint");
+        var button = Ui.Button("Download", () => { });
+        Border? row = null;
+        button.Click += async (_, _) =>
+        {
+            button.IsEnabled = false;
+            bar.Visibility = Visibility.Visible;
+            var progress = new Progress<DownloadProgress>(p =>
+            {
+                bar.Value = p.Received * 100.0 / Math.Max(1, p.Total);
+                status.Text = $"{p.Stage}…";
+            });
+            _downloads[pack.Id] = row!;
+            var finished = false;
+            try
+            {
+                await ModelManager.InstallAsync(pack, progress);
+                finished = true;
+            }
+            catch (Exception e) when (e is System.IO.IOException or System.Net.Http.HttpRequestException or System.IO.InvalidDataException)
+            {
+                status.Text = "Download failed: " + e.Message;
+                button.IsEnabled = true;
+            }
+            finally
+            {
+                _downloads.Remove(pack.Id);
+            }
+
+            if (!finished) return;
+            _ = _services.Engine.LoadAsync();
+            Refresh();
+        };
+
+        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        words.Children.Add(Ui.Text(title));
+        words.Children.Add(status);
+        words.Children.Add(bar);
+        return row = Ui.Line(words, button);
+    }
+
+    private void Window_()
+    {
+        var body = Ui.Section(_right, "Window and sound");
+        body.Children.Add(Ui.Row("Appearance", "", Ui.Choice(
+            [(AppTheme.Light, "Light"), (AppTheme.Dark, "Dark"), (AppTheme.System, "Match Windows")],
+            S.Appearance, "Appearance", v =>
+            {
+                S.Appearance = v;
+                Save();
+                Theme.Apply(v);
+                Refresh();
+            })));
+        body.Children.Add(Ui.Row("Marker on screen", "The small one above the taskbar",
+            Ui.Switch(S.ShowOverlay, "On-screen status", v =>
+            {
+                S.ShowOverlay = v;
+                Save();
+            })));
+        body.Children.Add(Ui.Row("Sounds", "A short tone when the mode changes",
+            Ui.Switch(S.SoundCues, "Sounds", v =>
+            {
+                S.SoundCues = v;
+                Save();
+            })));
+    }
+
+    private void Commands()
+    {
+        var body = Ui.Section(_left, "Commands and startup");
+        body.Children.Add(Ui.Row("Ask before risky actions", "Sending, deleting, quitting",
+            Ui.Switch(S.ConfirmDestructive, "Confirm destructive actions", v =>
+            {
+                S.ConfirmDestructive = v;
+                Save();
+            })));
+        body.Children.Add(Ui.Row("Press things by name", "Say a button's name to press it",
+            Ui.Switch(S.RemoteEnabled, "Press by name", v =>
+            {
+                S.RemoteEnabled = v;
+                Save();
+            })));
+        body.Children.Add(Ui.Row("Start with Windows", "Quietly, in the notification area",
+            Ui.Switch(S.LaunchAtStartup, "Start with Windows", v =>
+            {
+                S.LaunchAtStartup = v;
+                StartupRegistration.Apply(v);
+                Save();
+            })));
+    }
+
+    private void Data()
+    {
+        var body = Ui.Section(_right, "Your data");
+        body.Children.Add(Ui.Row("Keep history", "Encrypted, only on this computer",
+            Ui.Switch(S.SaveHistory, "Save history", v =>
+            {
+                S.SaveHistory = v;
+                Save();
+            })));
+        body.Children.Add(Ui.Row("Erase history", "", Ui.Button("Erase", () =>
+        {
+            var answer = MessageBox.Show(Window.GetWindow(this)!, "Erase all history? This cannot be undone.",
+                "Nova", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+            if (answer == MessageBoxResult.Yes) _services.Data.History.Clear();
+        })));
+        body.Children.Add(Ui.Row("Data folder", "", Ui.Button("Open", () =>
+        {
+            using var _ = Process.Start(new ProcessStartInfo("explorer.exe", $"\"{_services.Data.Directory}\""));
+        })));
+        body.Children.Add(Ui.Row("Setup", "", Ui.Button("Run again", _runSetup)));
+
+        var credits = Ui.Text(
+            "Built on open models and libraries: NVIDIA Parakeet TDT 0.6B and 110M and Canary 180M Flash (CC BY 4.0), " +
+            "Silero VAD (MIT), sherpa-onnx (Apache 2.0), Qwen2.5 (1.5B and 7B Apache 2.0; 3B research licence), " +
+            "llama.cpp and LLamaSharp (MIT) and NAudio (MIT).", "Hint");
+        _right.Children.Add(credits);
+    }
+}

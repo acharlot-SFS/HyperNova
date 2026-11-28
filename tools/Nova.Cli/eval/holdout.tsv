@@ -1,0 +1,37 @@
+# Held back while writing the prompt, to measure it on wording it was not tuned to.
+could the speakers be a bit quieter	volume_down
+crank it up	volume_up
+silence everything	mute
+set the sound to roughly a quarter	set_volume 25
+I don't like this song, move on	next_song
+resume what was playing	play_music
+take a snapshot of what I'm looking at	screenshot
+switch me over to the light theme	light_mode
+lock things up while I grab coffee	lock_screen
+tuck this window away	minimize_window
+make this window fill the whole screen	maximize_window
+get rid of this tab	close_tab
+one tab to the left	previous_tab
+move up the page a little	scroll_up
+head forward again	go_forward
+highlight the whole document	select_all
+put the highlighted part on my clipboard	copy
+redo what I just reverted	redo
+shoot that over to them	send
+rub out the previous word	delete_word
+show me my files	file_explorer|open file explorer|open files
+I want a command line	new_terminal_tab|open terminal|open command prompt|open powershell
+open up my inbox	open gmail|open outlook|open mail|open inbox
+find me recipes for lasagna	search recipes for lasagna|search lasagna recipes|search lasagna
+put in the box that the meeting moved to friday	type the meeting moved to friday|type that the meeting moved to friday
+you can quit listening now	none
+remind me what I can say	help
+what's two plus two	none
+write a poem about autumn	none
+never mind all that	none
+do you like jazz	none
+order me a pizza	none
+please don't close anything	none
+increase the font size	none
+who won the game last night	none
+I was telling Sarah about the delete button yesterday	none

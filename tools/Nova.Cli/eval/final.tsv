@@ -1,0 +1,34 @@
+# Written after the safety rules were in place and run once, with no changes made afterwards.
+the music is blasting, tone it down	volume_down
+I need this louder	volume_up
+turn the audio off for a moment	mute
+make the volume seventy	set_volume 70
+play the next one	next_song
+stop the video for a second	pause_music
+grab a screen capture for me	screenshot
+go dark	dark_mode
+put the computer on lock	lock_screen
+dump everything in the trash can for good	empty_recycle_bin
+let me see the desktop	show_desktop
+shrink this window down to the taskbar	minimize_window
+we're finished here, close it up	close_window
+open another tab for me	new_tab
+bring that tab back	reopen_tab
+return to the page I was just on	go_back
+refresh what I'm looking at	reload
+a bit further down	scroll_down
+take me to the very end of the page	scroll_bottom
+send that	send
+reverse my last change	undo
+stick the clipboard contents here	paste
+save my progress	save
+fire up notepad	open notepad
+search for cheap flights to Boston	search cheap flights to boston|search for cheap flights to boston
+write down call the dentist tomorrow	type call the dentist tomorrow
+I want to jump on a video chat	start_meeting
+how tall is mount everest	none
+can you do my taxes	none
+I closed a big deal today	none
+don't lock the screen	none
+what should I cook tonight	none
+dim the screen brightness	none

@@ -1,0 +1,44 @@
+# Casual requests used while writing the prompt. Format: request <TAB> acceptable answers separated by |
+# "none" means Nova must do nothing.
+it's way too loud in here	volume_down
+I can barely hear anything	volume_up
+kill the sound	mute
+bring the sound back	unmute
+put the volume about halfway	set_volume 50
+skip this one	next_song
+go back to the last track	previous_song
+hold the music for a sec	pause_music
+can I get a picture of my screen	screenshot
+my eyes hurt, make everything darker	dark_mode
+I'm stepping away, secure my computer	lock_screen
+clear out the recycle bin	empty_recycle_bin
+hide all these windows	show_desktop
+get this window out of the way	minimize_window
+I'm done with this window	close_window
+shut this program down	quit_app
+flip over to my other app	switch_window
+give me a fresh tab	new_tab
+I didn't mean to close that tab, bring it back	reopen_tab
+jump to the tab on the right	next_tab
+take me to the previous page	go_back
+this page looks stale, load it again	reload
+take me further down the page	scroll_down
+jump all the way back to the beginning of the page	scroll_top
+fire that message off	send
+that last thing I said, wipe it	delete_typed
+take back that change	undo
+grab everything on the page	select_all
+put what I copied in here	paste
+keep my work safe on disk	save
+I need to hop on a video call	start_meeting
+bring up spotify	open spotify
+pull up my calendar	open calendar|open google calendar|open outlook
+look up the weather in Austin	search weather in austin|search the weather in austin
+jot down that I'll be ten minutes late	type i'll be ten minutes late|type that i'll be ten minutes late
+what time is it	none
+tell me a joke	none
+book me a flight to Denver	none
+don't mute anything	none
+how was your weekend	none
+turn up the screen brightness	none
+email my boss that I'm sick	none

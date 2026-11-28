@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nova: hands-free voice typing for Windows</title>
+  <meta name="description" content="Talk, and Nova types, sends, opens apps and presses buttons for you. Speech recognition runs on your own computer.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='50' fill='%238b7cff'/%3E%3Cpath d='M50 16C53 38 62 47 84 50 62 53 53 62 50 84 47 62 38 53 16 50 38 47 47 38 50 16Z' fill='white'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <linearGradient id="brand" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#8b7cff"/>
+        <stop offset="1" stop-color="#35c9d6"/>
+      </linearGradient>
+      <symbol id="star" viewBox="0 0 100 100">
+        <path d="M50 6C54 34 66 46 94 50 66 54 54 66 50 94 46 66 34 54 6 50 34 46 46 34 50 6Z"/>
+      </symbol>
+    </defs>
+  </svg>
+
+  <header class="nav">
+    <a class="brand" href="#top"><svg class="logo"><use href="#star"/></svg>Nova</a>
+    <nav aria-label="Sections">
+      <a href="#demo">Demo</a>
+      <a href="#how">How it works</a>
+      <a href="#commands">Commands</a>
+      <a href="#privacy">Privacy</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <div class="nav-actions">
+      <button id="theme" class="icon-button" type="button" aria-label="Switch between light and dark">◐</button>
+      <a class="button primary small" href="#install">Get it</a>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="orb" aria-hidden="true">
+        <div class="orb-ring"></div>
+        <div class="orb-ring delay"></div>
+        <div class="orb-core"><svg><use href="#star"/></svg></div>
+      </div>
+      <h1>Say it. <span class="gradient-text">It's done.</span></h1>
+      <p class="lead">Type, send, switch apps and press buttons without touching your computer.</p>
+
+      <div class="key-row">
+        <button class="key" id="play-key" type="button" aria-label="Play the hands-free demo">
+          <span>left</span><span>ctrl</span>
+        </button>
+        <p class="key-note">double-tap for hands-free<br><span>click it to watch</span></p>
+      </div>
+
+      <div class="cta">
+        <a class="button primary" href="#install">Get Nova for Windows</a>
+        <a class="button" href="#demo">See it work</a>
+      </div>
+      <p class="fine">Windows 10 or 11, 64-bit. About 2.5 GB of disk and 8 GB of memory.</p>
+    </section>
+
+    <section id="demo" class="section">
+      <h2>Watch a hands-free minute</h2>
+      <p class="sub">A scripted preview of what the desktop app does. No microphone is used on this page.</p>
+
+      <div class="desktop" role="img" aria-label="Animated desktop showing voice commands being carried out">
+        <div class="windows">
+          <article class="win" id="win-chat">
+            <header><i></i>Team chat <small>#launch</small></header>
+            <div class="body">
+              <div class="msg"><b>Maya</b> is the demo still on?</div>
+              <div id="chat-log"></div>
+              <div class="field" id="chat-field"><span></span></div>
+            </div>
+          </article>
+          <article class="win" id="win-term">
+            <header><i></i>Terminal <small>~/shop</small></header>
+            <div class="body mono">
+              <div class="dim">AI coding assistant ready</div>
+              <div id="term-log"></div>
+              <div class="field" id="term-field">› <span></span></div>
+            </div>
+          </article>
+          <article class="win" id="win-web">
+            <header><i></i>Browser <small id="web-title">New tab</small></header>
+            <div class="body">
+              <div class="address" id="web-address">Search or enter address</div>
+              <div id="web-body"></div>
+            </div>
+          </article>
+        </div>
+        <div class="pill" id="pill" hidden><svg><use href="#star"/></svg><span></span></div>
+        <div class="corner" id="corner" hidden><svg><use href="#star"/></svg></div>
+      </div>
+
+      <div class="caption" aria-live="polite">
+        <span class="you">You say</span>
+        <q id="said">Press play to start.</q>
+      </div>
+      <div class="demo-controls">
+        <button class="button primary" id="play" type="button">Play demo</button>
+        <button class="button" id="stop" type="button" disabled>Stop</button>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2>Speak messy. Send clean.</h2>
+      <p class="sub">Cleanup runs on your computer, instantly. Pick an example.</p>
+      <div class="tabs" id="cleanup-tabs" role="tablist"></div>
+      <div class="cleanup">
+        <div><span class="label">You say</span><p id="before"></p></div>
+        <div class="out"><span class="label">Nova types</span><p id="after"></p></div>
+      </div>
+    </section>
+
+    <section id="how" class="section">
+      <h2>Two ways to talk</h2>
+      <div class="cards two">
+        <article class="card">
+          <h3>Hold to talk</h3>
+          <p>Hold <kbd>Right Alt</kbd>, speak, let go. Your words appear wherever the cursor is. The microphone is open only while the key is down.</p>
+        </article>
+        <article class="card accent">
+          <h3>Hands-free</h3>
+          <p>Double-tap <kbd>Left Ctrl</kbd>. Say “type” and your words, then “send it”. Say “open Slack”. For everything else, start with “Nova”.</p>
+        </article>
+      </div>
+      <div class="cards three">
+        <article class="card"><span class="num">150</span><p>words a minute is a typical speaking pace.</p></article>
+        <article class="card"><span class="num">40</span><p>words a minute is a typical typing pace.</p></article>
+        <article class="card"><span class="num">0</span><p>keys needed to prompt, send and switch apps in hands-free.</p></article>
+      </div>
+    </section>
+
+    <section id="commands" class="section">
+      <h2>Things you can say</h2>
+      <p class="sub">With hands-free on. You don't have to memorise these: after “Nova”, say what you want and a small model on your computer works it out.</p>
+      <div class="tabs" id="command-tabs" role="tablist"></div>
+      <table class="commands"><tbody id="command-body"></tbody></table>
+    </section>
+
+    <section id="privacy" class="section">
+      <h2>Your voice stays yours</h2>
+      <div class="cards three">
+        <article class="card"><h3>On your computer</h3><p>Speech is turned into text by an open model running locally. It works with the internet unplugged.</p></article>
+        <article class="card"><h3>No account, no servers</h3><p>There is nothing to sign in to and no usage data is sent. The only download is the speech model.</p></article>
+        <article class="card"><h3>Mic only when asked</h3><p>Closed unless you hold the key or switch hands-free on. Overheard speech is discarded, and history is encrypted.</p></article>
+      </div>
+      <p class="sub">Before pressing Send, Delete, Pay or Sign out, Nova asks you to say “yes”.</p>
+    </section>
+
+    <section id="faq" class="section narrow">
+      <h2>Questions</h2>
+      <details><summary>Is it always listening?</summary><p>No. The microphone is closed until you hold the talk key or turn hands-free on. In hands-free, speech is checked on your computer for “type”, “send it”, “open” or the wake word; anything else is thrown away.</p></details>
+      <details><summary>Do I have to learn the exact commands?</summary><p>No. With the optional on-device language model, “Nova, it's way too loud in here” turns the volume down. It sometimes guesses wrong, so anything that would send, delete, close or quit asks first, and you can say “Nova, that's wrong”.</p></details>
+      <details><summary>Which apps does it work with?</summary><p>Anywhere you can type: editors, terminals, chat, email, documents and browsers. Apps running as administrator are the exception, because Windows blocks input to them.</p></details>
+      <details><summary>Does it need the internet?</summary><p>Only to download the models once. After that, typing and commands work offline.</p></details>
+      <details><summary>What can't it do?</summary><p>It is not an assistant. It will not answer questions, write messages on its own or carry out a task across apps. If something is not a command, it is not typed or guessed at.</p></details>
+      <details><summary>Does it work in a noisy room?</summary><p>A quiet or moderately quiet room works best. You can teach it your voice so a television or colleague is ignored, and it pauses while another app is using the microphone.</p></details>
+      <details><summary>What does it cost?</summary><p>Nothing. There are no word limits and no plans.</p></details>
+    </section>
+
+    <section id="install" class="section narrow">
+      <h2>Get Nova</h2>
+      <p class="sub">Nova is built from source for now. With the .NET 10 SDK installed, run this in PowerShell from the project folder:</p>
+      <pre><code>dotnet publish src\Nova.App -c Release -r win-x64 --self-contained true -o dist\Nova
+.\dist\Nova\Nova.exe</code></pre>
+      <p class="sub">Setup downloads the speech model and walks you through the rest.</p>
+    </section>
+  </main>
+
+  <footer><span><svg class="logo"><use href="#star"/></svg>Nova</span><span>Runs on your computer.</span></footer>
+  <script src="demo.js"></script>
+</body>
+</html>
