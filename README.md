@@ -76,7 +76,7 @@ the keys pressed before the last one, so press modifiers (Ctrl, Shift, Alt, Win)
 | “minimize this”, “show desktop”, “lock screen”, “take a screenshot” | Runs the computer |
 | “new tab and then reload” | Two at once |
 
-“What can I say?” opens the full list. Buttons, links and tabs can be **described** rather than
+The **Commands** page lists them all, and saying “what can I say” opens it. Buttons, links and tabs can be **described** rather than
 named exactly (“click the gear icon”): a clear word match is pressed at once, otherwise the
 on-device language model chooses from what is on screen, or presses nothing. With **Press things
 by name** on (off by default), the name alone is enough.
@@ -97,8 +97,9 @@ Both mode colours can be changed. The marker never takes the keyboard from the a
 
 ## The window
 
-- **Home:** what Nova is doing, things you can say, your last three dictations (with Copy) and a
-  practice box.
+- **Home:** what Nova is doing, how to use it, your last three dictations (Copy, and Show more
+  for long ones) and a practice box.
+- **Commands:** everything you can say in command mode, grouped.
 - **Phrases:** your own words for command mode, to open an app or website, press keys, type some
   text or run a built-in command. They come before the built-in ones.
 - **Words:** spellings for names and jargon, and text shortcuts that expand while you type.

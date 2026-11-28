@@ -7,14 +7,15 @@ using Nova.Core.Data;
 
 namespace Nova.App.Pages;
 
-/// <summary>What Nova is doing, in the middle of its orbit, with what you can say beside it.</summary>
+/// <summary>What Nova is doing, in the middle of its orbit, with how to use it beside it.</summary>
 public sealed class HomePage : UserControl, IPage
 {
     private readonly AppServices _services;
     private readonly Action _runSetup;
+    private readonly Action _showCommands;
 
     private readonly Border _status = Ui.Card(new StackPanel());
-    private readonly Border _say = Ui.Card(new StackPanel());
+    private readonly Border _how = Ui.Card(new StackPanel());
     private readonly Border _recent = Ui.Card(new StackPanel());
     private readonly TextBox _practice = new()
     {
@@ -23,12 +24,14 @@ public sealed class HomePage : UserControl, IPage
         TextWrapping = TextWrapping.Wrap,
     };
 
-    private bool _allCommands;
+    // Recent entries the user has opened out to read in full.
+    private readonly HashSet<Guid> _open = [];
 
-    public HomePage(AppServices services, Action runSetup)
+    public HomePage(AppServices services, Action runSetup, Action showCommands)
     {
         _services = services;
         _runSetup = runSetup;
+        _showCommands = showCommands;
 
         // The practice box is made once, so refreshing the page never wipes what is in it.
         System.Windows.Automation.AutomationProperties.SetName(_practice, "Practice box");
@@ -36,24 +39,16 @@ public sealed class HomePage : UserControl, IPage
         tryBody.Children.Add(_practice);
 
         _status.VerticalAlignment = VerticalAlignment.Top;
-        _status.MinHeight = 630; // level with the column beside it
-        var beside = new StackPanel { Children = { _say, _recent, tryCard } };
+        _status.MinHeight = 603; // level with the column beside it
+        var beside = new StackPanel { Children = { _how, _recent, tryCard } };
         Content = Ui.Columns((_status, 340), (beside, 0));
-    }
-
-    /// <summary>Opens the full list of commands, as when someone asks what they can say.</summary>
-    public void ShowAllCommands()
-    {
-        _allCommands = true;
-        UpdateCommands();
-        _say.BringIntoView();
     }
 
     public void Refresh()
     {
         _practice.Tag = $"Click here, hold {AppServices.KeyName(_services.Settings.PushToTalkKey)}, and talk.";
         UpdateStatus();
-        UpdateCommands();
+        UpdateHow();
         UpdateRecent();
     }
 
@@ -164,64 +159,107 @@ public sealed class HomePage : UserControl, IPage
         return cap;
     }
 
-    private void UpdateCommands()
+    private void UpdateHow()
     {
+        var settings = _services.Settings;
+        var key = AppServices.KeyName(settings.PushToTalkKey);
+
         var body = new StackPanel();
         var heading = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
-        var more = Ui.Button(_allCommands ? "Show fewer" : "Show every command", () =>
-        {
-            _allCommands = !_allCommands;
-            UpdateCommands();
-        }, "Link");
-        DockPanel.SetDock(more, Dock.Right);
-        heading.Children.Add(more);
-        heading.Children.Add(Ui.Text("Things you can say in command mode", "Heading"));
+        var all = Ui.Button("See all commands", _showCommands);
+        DockPanel.SetDock(all, Dock.Right);
+        heading.Children.Add(all);
+        var title = Ui.Text("How to use Nova", "Heading");
+        title.VerticalAlignment = VerticalAlignment.Center;
+        heading.Children.Add(title);
         body.Children.Add(heading);
 
-        var type = $"Types, stays in commands";
-        List<(string Say, string Does)> rows =
+        var steps = new UniformGrid { Columns = 2 };
+        (string Title, string Detail)[] told =
         [
-            ("open Chrome", "Opens an app"), ("new tab", "Works the browser"),
-            ("click Reply", "Presses a button"), ("scroll down", "Moves the page"),
-            ("search for …", "In this tab"), ("type …", type),
-            ("volume down", "Sound and music"), ("send it", "Presses Enter"),
+            ("Type with your voice", $"Click where the words should go, hold {key}, talk, then let go."),
+            ("Give commands", $"Hold {key} and say “{settings.CommandWord}”. Each command runs when you pause."),
+            ("Type without leaving", "In command mode, say “type” and your words. Say “send it” to send."),
+            ("Go back to typing", $"Say “{settings.TypingWord}” on its own."),
         ];
-        if (_allCommands)
+        for (var i = 0; i < told.Length; i++)
         {
-            rows.AddRange(
-            [
-                ("close tab, reopen tab", "Browser tabs"), ("go back, reload", "Pages"),
-                ("go to the Gmail tab", "Finds an open tab"), ("open the first result", "Picks from a list"),
-                ("new line, press escape", "Keys"), ("select all, copy, paste", "Editing"),
-                ("delete the last word", "Editing"), ("scratch that", "Removes what was typed"),
-                ("press control shift t", "Any shortcut"), ("click in the text box", "Moves the cursor"),
-                ("minimize this, close this", "Windows"), ("switch windows, show desktop", "Windows"),
-                ("next song, mute", "Sound and music"), ("take a screenshot", "Screen"),
-                ("lock screen, dark mode", "Computer"), ("empty trash", "Asks first"),
-                ("new tab and then reload", "Two at once"), ("open Slack and type hi", "Two at once"),
-            ]);
+            var words = new StackPanel();
+            words.Children.Add(Ui.Text($"{i + 1}. {told[i].Title}"));
+            words.Children.Add(Ui.Text(told[i].Detail, "Hint"));
+            var step = Ui.Line(words);
+            step.Padding = new Thickness(0, 10, 0, 6);
+            step.Margin = i % 2 == 0 ? new Thickness(0, 0, 14, 0) : new Thickness(14, 0, 0, 0);
+            steps.Children.Add(step);
         }
 
-        var grid = new UniformGrid { Columns = 2 };
-        for (var i = 0; i < rows.Count; i++)
+        body.Children.Add(steps);
+        _how.Child = body;
+    }
+
+    // One line, cut to fit however wide the window is, with the rest a click away.
+    private Border Recent(HistoryEntry entry)
+    {
+        var text = Ui.Text("");
+        text.VerticalAlignment = VerticalAlignment.Center;
+        var more = Ui.Button("Show more", () => { }, "Link");
+        var copy = Ui.Button("Copy", () => Nova.Engine.Input.TextInjector.CopyToClipboard(entry.Text));
+        copy.Margin = new Thickness(6, 0, 0, 0);
+
+        void Show()
         {
-            var does = Ui.Text(rows[i].Does, "Hint");
-            does.VerticalAlignment = VerticalAlignment.Center;
-            var row = Ui.Row($"“{rows[i].Say}”", "", does);
-            row.Padding = new Thickness(0, 9, 0, 9);
-            row.Margin = i % 2 == 0 ? new Thickness(0, 0, 14, 0) : new Thickness(14, 0, 0, 0);
-            grid.Children.Add(row);
+            var open = _open.Contains(entry.Id);
+            var line = entry.Text.Replace("\r", "").Replace("\n", " ");
+            var shown = open ? entry.Text : Fit(line, text);
+            text.TextWrapping = open ? TextWrapping.Wrap : TextWrapping.NoWrap;
+            if (text.Text != shown) text.Text = shown;
+            more.Content = open ? "Show less" : "Show more";
+            // Hidden rather than gone, so the room for the words does not change under them.
+            more.Visibility = open || shown != entry.Text ? Visibility.Visible : Visibility.Hidden;
         }
 
-        body.Children.Add(grid);
+        more.Click += (_, _) =>
+        {
+            if (!_open.Remove(entry.Id)) _open.Add(entry.Id);
+            Show();
+        };
+        text.SizeChanged += (_, e) =>
+        {
+            if (e.WidthChanged) Show();
+        };
 
-        var anyWording = _services.Settings.EverydayLanguage && _services.Reasoner.Available;
-        var note = Ui.Text(anyWording
-            ? "You can also say things your own way. Add your own under Phrases."
-            : "Use wording close to this, or add your own under Phrases.", "Hint");
-        note.Margin = new Thickness(0, 6, 0, 0);
-        body.Children.Add(note);
-        _say.Child = body;
+        var buttons = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            VerticalAlignment = VerticalAlignment.Top,
+            Children = { more, copy },
+        };
+        var row = Ui.Line(text, buttons);
+        row.Padding = new Thickness(0, 7, 0, 7);
+        return row;
+    }
+
+    // The words as they are if they fit on one line, otherwise as many as do, followed by dots.
+    private static string Fit(string line, TextBox box)
+    {
+        var room = box.ActualWidth - 4;
+        if (room <= 0) return line;
+
+        var face = new Typeface(box.FontFamily, box.FontStyle, box.FontWeight, box.FontStretch);
+        double Width(string words) => new FormattedText(words, System.Globalization.CultureInfo.CurrentUICulture,
+            FlowDirection.LeftToRight, face, box.FontSize, Brushes.Black,
+            VisualTreeHelper.GetDpi(box).PixelsPerDip).WidthIncludingTrailingWhitespace;
+
+        if (Width(line) <= room) return line;
+        var (low, high) = (0, line.Length);
+        while (low < high)
+        {
+            var middle = (low + high + 1) / 2;
+            if (Width(line[..middle].TrimEnd() + "…") <= room) low = middle;
+            else high = middle - 1;
+        }
+
+        return line[..low].TrimEnd() + "…";
     }
 
     private void UpdateRecent()
@@ -239,15 +277,7 @@ public sealed class HomePage : UserControl, IPage
                 : "History is switched off.", "Hint"));
         }
 
-        foreach (var entry in entries)
-        {
-            var text = Ui.Text(Ui.Preview(entry.Text, 66));
-            text.TextWrapping = TextWrapping.NoWrap;
-            text.VerticalAlignment = VerticalAlignment.Center;
-            var row = Ui.Line(text, Ui.Button("Copy", () => Nova.Engine.Input.TextInjector.CopyToClipboard(entry.Text)));
-            row.Padding = new Thickness(0, 7, 0, 7);
-            body.Children.Add(row);
-        }
+        foreach (var entry in entries) body.Children.Add(Recent(entry));
 
         _recent.Child = body;
     }

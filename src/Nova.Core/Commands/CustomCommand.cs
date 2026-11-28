@@ -73,7 +73,7 @@ public static class CustomCommands
             default:
                 if (CommandParser.TryParse(value, new ParserOptions(), out actions)) return true;
                 actions = [];
-                problem = "That is not a command Nova knows. Try one from the list on Home.";
+                problem = "That is not a command Nova knows. Try one from the Commands page.";
                 return false;
         }
     }

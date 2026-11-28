@@ -71,10 +71,11 @@ public partial class MainWindow : Window
         {
             page = name switch
             {
+                "Commands" => new CommandsPage(_services),
                 "Phrases" => new PhrasesPage(_services),
                 "Words" => new WordsPage(_services),
                 "Settings" => new SettingsPage(_services, ShowSetup),
-                _ => new HomePage(_services, ShowSetup),
+                _ => new HomePage(_services, ShowSetup, ShowCommands),
             };
             _pages[name] = page;
         }
@@ -87,11 +88,7 @@ public partial class MainWindow : Window
         }
     }
 
-    public void ShowCommands()
-    {
-        Navigate("Home");
-        if (PageHost.Content is HomePage home) home.ShowAllCommands();
-    }
+    public void ShowCommands() => Navigate("Commands");
 
     /// <summary>Opens one of the groups on the Settings page.</summary>
     internal void ShowSettings(string group)

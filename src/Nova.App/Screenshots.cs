@@ -41,7 +41,7 @@ internal static class Screenshots
                 var window = new MainWindow(services) { Quitting = true };
                 // The size of the window's contents when it opens.
                 const double width = 1124, height = 741;
-                foreach (var page in new[] { "Home", "Phrases", "Words" })
+                foreach (var page in new[] { "Home", "Commands", "Phrases", "Words" })
                 {
                     window.Navigate(page);
                     Save(window, width, height, Path.Combine(folder, $"{theme}-{page}.png".ToLowerInvariant()));
@@ -95,7 +95,7 @@ internal static class Screenshots
         var now = DateTimeOffset.Now;
         data.History.Add(new HistoryEntry { At = now.AddMinutes(-42), Text = "Hey Sam, the demo is Friday at 5 PM.", App = "Slack" });
         data.History.Add(new HistoryEntry { At = now.AddMinutes(-8), Text = "Three things I need:\n1. The logo files\n2. The brand colors\n3. The homepage copy", App = "Outlook" });
-        data.History.Add(new HistoryEntry { At = now.AddMinutes(-2), Text = "Refactor the login flow but keep the animations.", App = "Terminal" });
+        data.History.Add(new HistoryEntry { At = now.AddMinutes(-2), Text = "We need a way to see the full line of what was recently typed when it is too long for the space it has been given.", App = "Terminal" });
 
         data.Personal.Dictionary.Add(new DictionaryEntry { Word = "Kubernetes", SoundsLike = ["cooper netties", "cuber nettys"] });
         data.Personal.Dictionary.Add(new DictionaryEntry { Word = "Priya", SoundsLike = ["pria"] });

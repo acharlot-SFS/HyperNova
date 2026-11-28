@@ -32,6 +32,7 @@
 
                 <StackPanel x:Name="Navigation" Orientation="Horizontal">
                     <RadioButton Style="{StaticResource Tab}" Content="Home" Tag="Home" Checked="OnNavigate" />
+                    <RadioButton Style="{StaticResource Tab}" Content="Commands" Tag="Commands" Checked="OnNavigate" />
                     <RadioButton Style="{StaticResource Tab}" Content="Phrases" Tag="Phrases" Checked="OnNavigate" />
                     <RadioButton Style="{StaticResource Tab}" Content="Words" Tag="Words" Checked="OnNavigate" />
                     <RadioButton Style="{StaticResource Tab}" Content="Settings" Tag="Settings" Checked="OnNavigate" />
