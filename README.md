@@ -64,7 +64,8 @@ next one. The mode stays until you switch back. Nova always starts in typing mod
 You can also flip **Command Mode** with the switch at the top of the window or from the
 notification-area icon. That only changes the mode; nothing happens until you hold the button.
 
-The button and both switching words are yours to choose. A button can be a single key, a
+The button and both switching words are yours to choose, under Settings → Talking: press
+**Change**, then the keys you want. A button can be a single key, a
 combination of up to four, or a middle or side mouse button. In a combination, other apps may see
 the keys pressed before the last one, so press modifiers (Ctrl, Shift, Alt, Win) first.
 
@@ -159,7 +160,8 @@ numbers with a real voice in a real room. Memory is for the speech recognizer on
 **Memory.** The recognizer's working memory grows with long dictation. Recordings over 15 seconds
 are transcribed in pieces, cut at pauses, and after 30 quiet seconds Nova reloads the model to
 give the memory back (about a second and a half; a press made meanwhile is still recorded). With
-the standard model the whole app runs at about 1 GB, sometimes more.
+the standard model the whole app runs at about 1 GB, sometimes more. **Settings → Models** shows an
+estimate for whichever models you have chosen.
 
 ## Saying it your own way (optional)
 
@@ -169,9 +171,9 @@ Download one under **Settings → Models**; pressing **Use** turns the feature o
 
 | Model | Download | Memory | Licence |
 | --- | --- | --- | --- |
-| Qwen2.5 1.5B | 1.0 GB | about 1.2 GB | Apache 2.0 |
-| Qwen2.5 3B | 2.0 GB | about 2.5 GB (estimate) | Qwen research licence, **not for commercial use** |
-| Qwen2.5 7B | 4.4 GB | about 5.5 GB (estimate) | Apache 2.0 |
+| Qwen2.5 1.5B | 1.0 GB | adds about 1.2 GB | Apache 2.0 |
+| Qwen2.5 3B | 2.0 GB | adds about 2.2 GB | Qwen research licence, **not for commercial use** |
+| Qwen2.5 7B | 4.4 GB | adds about 4.7 GB | Apache 2.0 |
 
 - Exact commands and your own phrases never touch the model, so they stay instant.
 - Dictation never reaches it.
@@ -181,17 +183,22 @@ Download one under **Settings → Models**; pressing **Use** turns the feature o
 - **Nothing it works out is remembered.** To make a phrase always do something, add it under
   Phrases.
 
-**How often it is right** (1.5B only; the larger two have not been run). Measured on typed
-requests written during development, on a Ryzen AI 9 465 laptop:
+**How the three compare.** Typed test requests written during development, on a Ryzen AI 9 465
+laptop. The sets are small and the instructions were written with the 1.5B model, so read them as a
+rough guide.
 
-| Set | Right | Notes |
-| --- | --- | --- |
-| First run, held back while writing the instructions | 28 of 36 (78%) | Model alone, before any fixes. The fairest figure for the model |
-| Same set later, whole route | 33 of 36 | Rules and command fixes were prompted by its failures |
-| Second set, whole route | 32 of 33 | Likewise; written by the same author as the rules |
+| | 1.5B | 3B | 7B |
+| --- | --- | --- | --- |
+| Everyday requests right (two held-back sets, 69 requests) | 64 | 60 | 65 |
+| Of those, did something other than asked | 1 | 2 | 0 |
+| Finds the thing on screen you describe (18 descriptions) | 12 | 13 | 15 |
+| Typical time for a request | 0.3 s | 0.45 s | 0.7 s |
+| Typical time to find something on screen | 1 s | 2 s | 4 s |
+| Time to load | 4 s | 8 s | 18 s |
 
-It took about 0.3 s per request (slowest 1.4 s) and about 4 s to load. It is weakest on direction
-words (“I can barely hear anything” turned the volume *down*).
+The 1.5B model alone, before any of Nova's rules and command fixes, got 28 of 36 on the first set.
+It is weakest on direction words (“I can barely hear anything” once turned the volume *down*).
+
 `tools\Nova.Cli\eval\results.md` lists phrases from an earlier version; regenerate with
 `nova-cli report <out.md> <file.tsv>...`, or try your own wording with
 `nova-cli think "make it quieter"`. Set `NOVA_REASONER` to `reasoner-3b` or `reasoner-7b` to try a

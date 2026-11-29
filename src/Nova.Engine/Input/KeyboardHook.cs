@@ -77,6 +77,7 @@ public sealed class KeyboardHook : IDisposable
     }
 
     private Action<int[]>? _capture;
+    private Action<int[]>? _holding;
     private readonly Lock _captureGate = new();
     private readonly List<int> _chord = [];
     // Keys pressed while capturing: their repeats and releases must not reach other apps either.
@@ -87,12 +88,14 @@ public sealed class KeyboardHook : IDisposable
     /// mouse buttons, once one of them is let go. No app sees them. Reports none if cancelled by
     /// Esc, an ordinary click or <see cref="CancelCapture"/>.
     /// </summary>
-    public void CaptureNextKeys(Action<int[]> done)
+    /// <param name="holding">Told which keys are down so far, each time another joins them.</param>
+    public void CaptureNextKeys(Action<int[]> done, Action<int[]>? holding = null)
     {
         lock (_captureGate)
         {
             _chord.Clear();
             _capture = done;
+            _holding = holding;
         }
     }
 
@@ -134,6 +137,12 @@ public sealed class KeyboardHook : IDisposable
                 if (vk != 0x1B)
                 {
                     _chord.Add(vk);
+                    if (_holding is { } holding && !_events.IsAddingCompleted)
+                    {
+                        int[] soFar = [.. _chord];
+                        _events.Add(() => holding(soFar));
+                    }
+
                     return true;
                 }
 

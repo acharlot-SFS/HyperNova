@@ -80,6 +80,35 @@
         <Setter Property="Foreground" Value="{DynamicResource Muted}" />
     </Style>
 
+    <!-- The same words in a rich text box, for sentences with an icon in them. -->
+    <Style x:Key="BodySentence" TargetType="RichTextBox">
+        <Setter Property="IsReadOnly" Value="True" />
+        <Setter Property="IsTabStop" Value="False" />
+        <Setter Property="FontSize" Value="15" />
+        <Setter Property="Foreground" Value="{DynamicResource Text}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="CaretBrush" Value="Transparent" />
+        <Setter Property="SelectionBrush" Value="{DynamicResource Accent}" />
+        <Setter Property="Cursor" Value="IBeam" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RichTextBox">
+                    <Border Background="{TemplateBinding Background}">
+                        <!-- A rich text box indents further than a plain one. -->
+                        <Decorator x:Name="PART_ContentHost" Margin="-5.3,0" />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="HintSentence" TargetType="RichTextBox" BasedOn="{StaticResource BodySentence}">
+        <Setter Property="FontSize" Value="13.5" />
+        <Setter Property="Foreground" Value="{DynamicResource Muted}" />
+    </Style>
+
     <Style x:Key="Card" TargetType="Border">
         <Setter Property="Background" Value="{DynamicResource Surface}" />
         <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
@@ -256,10 +285,18 @@
                             BorderThickness="1" CornerRadius="8">
                         <Grid>
                             <!-- WPF applies Padding to the content host itself; only the placeholder needs it here. -->
-                            <TextBlock x:Name="ph" Text="{TemplateBinding Tag}" Foreground="{DynamicResource Muted}"
-                                       Margin="{TemplateBinding Padding}" Padding="2,0" IsHitTestVisible="False"
-                                       VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
-                                       Visibility="Collapsed" TextWrapping="Wrap" />
+                            <ContentPresenter x:Name="ph" Content="{TemplateBinding Tag}" TextBlock.Foreground="{DynamicResource Muted}"
+                                              Margin="{TemplateBinding Padding}" IsHitTestVisible="False"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                              Visibility="Collapsed">
+                                <ContentPresenter.Resources>
+                                    <!-- Plain words get a text block made for them; it has to wrap. -->
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="TextWrapping" Value="Wrap" />
+                                        <Setter Property="Padding" Value="2,0" />
+                                    </Style>
+                                </ContentPresenter.Resources>
+                            </ContentPresenter>
                             <ScrollViewer x:Name="PART_ContentHost" Focusable="False"
                                           VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
                         </Grid>

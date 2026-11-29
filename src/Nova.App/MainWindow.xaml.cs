@@ -119,6 +119,9 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>Puts something over the whole window, or takes it away again with null.</summary>
+    internal void CoverWith(UIElement? cover) => Cover.Content = cover;
+
     public void ShowCommands() => Navigate("Commands");
 
     /// <summary>Opens one of the groups on the Settings page.</summary>

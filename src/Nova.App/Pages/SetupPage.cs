@@ -162,7 +162,7 @@ public sealed class SetupPage : UserControl
         var talk = AppServices.KeyName(settings.PushToTalkKey);
 
         var keys = Ui.Section(_panel, "One button to remember");
-        keys.Children.Add(Ui.Text($"Hold {talk}, talk, let go. Your words appear at the cursor."));
+        keys.Children.Add(Ui.Sentence($"Hold {talk}, talk, let go. Your words appear at the cursor."));
         keys.Children.Add(Ui.Text($"Hold it and say just “{settings.CommandWord}” to give commands instead. Each one runs when you pause."));
         keys.Children.Add(Ui.Text($"Hold it and say “{settings.TypingWord}” to go back to typing."));
 
@@ -172,7 +172,7 @@ public sealed class SetupPage : UserControl
             MinHeight = 90,
             AcceptsReturn = true,
             TextWrapping = TextWrapping.Wrap,
-            Tag = $"Click here, hold {talk} and say: can we move the call to three pm",
+            Tag = Keycap.Line($"Click here, hold {talk} and say: can we move the call to three pm", 14.5),
         };
         System.Windows.Automation.AutomationProperties.SetName(box, "Practice box");
         body.Children.Add(box);

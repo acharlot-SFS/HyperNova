@@ -145,7 +145,7 @@ public sealed class HomePage : UserControl, IPage
 
     public void Refresh()
     {
-        _practice.Tag = $"Click here, hold {AppServices.KeyName(_services.Settings.PushToTalkKey)}, and talk.";
+        _practice.Tag = Keycap.Line($"Click here, hold {AppServices.KeyName(_services.Settings.PushToTalkKey)}, and talk.", 14.5);
         UpdateStatus();
         UpdateHow();
         UpdateRecent();
@@ -193,7 +193,7 @@ public sealed class HomePage : UserControl, IPage
         var mine = Theme.Mode(command ? settings.CommandColour : settings.VoiceColour);
         var broken = !engine.Loading && (!engine.Ready || engine.Problem is not null);
 
-        var panel = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        var panel = new StackPanel();
         var orbit = Orbit(broken ? (Brush)FindResource("Bad") : mine);
         _button = null;
         if (!engine.Loading && !broken) orbit.Children.Add(_button = TalkButton());
@@ -227,13 +227,33 @@ public sealed class HomePage : UserControl, IPage
             // One line if it fits, and otherwise three, so it never breaks in an odd place.
             var how = new OneLineOrStacked { HorizontalAlignment = HorizontalAlignment.Center };
             how.Children.Add(Word("Hold"));
-            how.Children.Add(Keycap(AppServices.KeyName(settings.PushToTalkKey)));
+            how.Children.Add(Keycap.Of(AppServices.KeyName(settings.PushToTalkKey)));
             how.Children.Add(Word(command ? "and say what to do" : "and talk"));
             panel.Children.Add(how);
             panel.Children.Add(Centred("or click and hold the logo", "Hint", new Thickness(0, 8, 0, 0)));
         }
 
-        _status.Child = panel;
+        _status.Child = WithTagline(panel,
+            Tagline.Build(Theme.Mode(command ? settings.CommandColour : settings.VoiceColour)));
+    }
+
+    // The orb's panel in the middle of the card, and the tagline halfway down the room above it.
+    private static Grid WithTagline(FrameworkElement panel, FrameworkElement tagline)
+    {
+        var grid = new Grid();
+        foreach (var height in new[]
+                 {
+                     new GridLength(0.5, GridUnitType.Star), GridLength.Auto, new GridLength(0.5, GridUnitType.Star),
+                     GridLength.Auto, new GridLength(1, GridUnitType.Star),
+                 })
+            grid.RowDefinitions.Add(new RowDefinition { Height = height });
+
+        tagline.Margin = new Thickness(0, 8, 0, 8);
+        Grid.SetRow(tagline, 1);
+        Grid.SetRow(panel, 3);
+        grid.Children.Add(tagline);
+        grid.Children.Add(panel);
+        return grid;
     }
 
     // An unseen disc over the logo, inside the inner ring, that takes the press.
@@ -299,74 +319,11 @@ public sealed class HomePage : UserControl, IPage
         return block;
     }
 
-    private static FrameworkElement Plain(string key)
-    {
-        var name = Ui.Text(key);
-        name.FontWeight = FontWeights.SemiBold;
-        name.TextAlignment = TextAlignment.Center;
-        name.TextWrapping = TextWrapping.Wrap; // a four-key combination can be wider than the card
-        return name;
-    }
-
-    // A text box cannot hold a drawing, so a name with the Windows key in it is a text block.
-    private static FrameworkElement WithWindowsIcon(string key)
-    {
-        var name = new TextBlock
-        {
-            FontSize = 15, // as on the other keys
-            FontWeight = FontWeights.SemiBold,
-            TextAlignment = TextAlignment.Center,
-            TextWrapping = TextWrapping.Wrap,
-        };
-        name.SetResourceReference(TextBlock.ForegroundProperty, "Text");
-        System.Windows.Automation.AutomationProperties.SetName(name, key.Replace(AppServices.WindowsKey, "Windows"));
-
-        var parts = key.Split(AppServices.WindowsKey);
-        for (var i = 0; i < parts.Length; i++)
-        {
-            if (i > 0)
-            {
-                // Four panes, the shape on the key itself.
-                var icon = new System.Windows.Shapes.Path
-                {
-                    Data = Geometry.Parse("M0,0H6V6H0Z M7,0H13V6H7Z M0,7H6V13H0Z M7,7H13V13H7Z"),
-                    Width = 13,
-                    Height = 13,
-                };
-                icon.SetResourceReference(Shape.FillProperty, "Text");
-                name.Inlines.Add(new System.Windows.Documents.InlineUIContainer(icon)
-                {
-                    BaselineAlignment = BaselineAlignment.Center,
-                });
-            }
-
-            name.Inlines.Add(new System.Windows.Documents.Run(parts[i]));
-        }
-
-        return name;
-    }
-
     private static TextBox Word(string text)
     {
         var word = Centred(text, "Body", new Thickness(4, 0, 4, 0));
         word.VerticalAlignment = VerticalAlignment.Center;
         return word;
-    }
-
-    private static Border Keycap(string key)
-    {
-        var name = key.Contains(AppServices.WindowsKey) ? WithWindowsIcon(key) : Plain(key);
-        var cap = new Border
-        {
-            Child = name,
-            BorderThickness = new Thickness(1.5, 1.5, 1.5, 3),
-            CornerRadius = new CornerRadius(7),
-            Padding = new Thickness(9, 2, 9, 3),
-            Margin = new Thickness(2, 4, 2, 4),
-            HorizontalAlignment = HorizontalAlignment.Center,
-        };
-        cap.SetResourceReference(Border.BorderBrushProperty, "Line");
-        return cap;
     }
 
     private void UpdateHow()
@@ -390,13 +347,13 @@ public sealed class HomePage : UserControl, IPage
             ("Type with your voice", $"Click where the words should go, hold {key}, talk, then let go."),
             ("Give commands", $"Hold {key}, say just “{settings.CommandWord}” and pause. Then each command runs when you pause."),
             ("Type without leaving", "In command mode, say “type” and your words. Say “send it” to send."),
-            ("Go back to typing", $"Say “{settings.TypingWord}” on its own."),
+            ("Go back to typing only", $"Say “{settings.TypingWord}” on its own."),
         ];
         for (var i = 0; i < told.Length; i++)
         {
             var words = new StackPanel();
             words.Children.Add(Ui.Text($"{i + 1}. {told[i].Title}"));
-            words.Children.Add(Ui.Text(told[i].Detail, "Hint"));
+            words.Children.Add(Ui.Sentence(told[i].Detail, "Hint"));
             var step = Ui.Line(words);
             step.Padding = new Thickness(0, 10, 0, 6);
             step.Margin = i % 2 == 0 ? new Thickness(0, 0, 14, 0) : new Thickness(14, 0, 0, 0);

@@ -23,7 +23,7 @@ public sealed class CommandsPage : UserControl, IPage
         _panel.Children.Clear();
         var title = Ui.Text("Commands", "PageTitle");
         _panel.Children.Add(title);
-        var intro = Ui.Text(
+        var intro = Ui.Sentence(
             $"Say these in command mode: hold {AppServices.KeyName(settings.PushToTalkKey)} and say " +
             $"just “{settings.CommandWord}” to switch. " +
             (anyWording

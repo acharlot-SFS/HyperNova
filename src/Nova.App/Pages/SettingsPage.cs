@@ -77,9 +77,6 @@ public sealed class SettingsPage : UserControl, IPage
         }
     }
 
-    // Stands for "Custom…" in the list; no key has this code.
-    private const HotkeyKind Custom = (HotkeyKind)(-1);
-
     private bool _binding; // waiting for the new button
     private string _keyNote = "";
     private string _phraseNote = "";
@@ -87,18 +84,14 @@ public sealed class SettingsPage : UserControl, IPage
     private void Button()
     {
         var body = Ui.Section(_left, "Your button and words");
-        var offered = new[] { HotkeyKind.RightAlt, HotkeyKind.RightCtrl, HotkeyKind.CapsLock, HotkeyKind.F8, HotkeyKind.F9, HotkeyKind.RightShift };
-        var current = S.PushToTalkKey;
-        var options = offered.Append(current).Distinct()
-            .Select(k => (k, AppServices.KeyName(k)))
-            .Append((Custom, "Custom…"));
 
-        var hint = _binding ? "Hold the keys, then let go. Esc cancels." : "A key, or several together";
-        body.Children.Add(Ui.Row("Hold to talk", hint, Ui.Choice(options, current, "Talk button", chosen =>
-        {
-            if (chosen == Custom) Capture();
-            else Assign(chosen);
-        })));
+        // The button as it is, and the way to change it.
+        var words = Ui.Text("Hold to talk:");
+        words.VerticalAlignment = VerticalAlignment.Center;
+        words.Margin = new Thickness(0, 0, 8, 0);
+        var current = Keycap.Of(AppServices.KeyName(S.PushToTalkKey));
+        var now = new WrapPanel { VerticalAlignment = VerticalAlignment.Center, Children = { words, current } };
+        body.Children.Add(Ui.Line(now, Ui.Button("Change", Capture, "Primary")));
         if (_keyNote.Length > 0) body.Children.Add(Ui.Text(_keyNote, "Hint"));
 
         Word(body, "Say for commands", "On its own, holding the button", "Command word",
@@ -188,6 +181,7 @@ public sealed class SettingsPage : UserControl, IPage
 
     private void Capture()
     {
+        if (_binding) return;
         if (_services.Hook is not { Installed: true } hook)
         {
             _keyNote = "Keys cannot be read: the keyboard shortcut is not set up. Restart Nova.";
@@ -195,7 +189,7 @@ public sealed class SettingsPage : UserControl, IPage
             return;
         }
 
-        var window = Window.GetWindow(this);
+        var window = Window.GetWindow(this) as MainWindow;
         // Switching away must not leave the next key pressed anywhere to be taken.
         void Left(object? sender, EventArgs e) => hook.CancelCapture();
 
@@ -203,23 +197,50 @@ public sealed class SettingsPage : UserControl, IPage
         if (window is not null) window.Deactivated += Left;
         _binding = true;
         _keyNote = "";
-        hook.CaptureNextKeys(keys => Dispatcher.BeginInvoke(() =>
+        var cover = new CaptureCover(hook.CancelCapture);
+        window?.CoverWith(cover);
+
+        // Leaves the cover up long enough to be read, or for the click that cancelled to land on it.
+        void Close(double seconds)
         {
-            if (window is not null) window.Deactivated -= Left;
-            if (!_binding) return;
-            _binding = false;
-
-            if (keys.Length > Hotkey.MostKeys) _keyNote = $"Use at most {Hotkey.MostKeys} keys together.";
-            else if (Hotkey.Combine(keys) is { } key && Hotkey.CanBind(key))
+            var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(seconds) };
+            timer.Tick += (_, _) =>
             {
-                Assign(key);
-                if (AppServices.UsedForTyping(key))
-                    _keyNote = $"{AppServices.KeyName(key)} is normally used for typing. Check it is not one you need.";
-            }
+                timer.Stop();
+                window?.CoverWith(null);
+                _binding = false;
+                Refresh();
+            };
+            timer.Start();
+        }
 
-            Refresh();
-        }));
-        Refresh();
+        var done = false;
+        hook.CaptureNextKeys(
+            keys => Dispatcher.BeginInvoke(() =>
+            {
+                if (window is not null) window.Deactivated -= Left;
+                done = true;
+
+                if (keys.Length > Hotkey.MostKeys)
+                {
+                    _keyNote = $"Use at most {Hotkey.MostKeys} keys together.";
+                    cover.Finished("Too many keys", null, _keyNote);
+                    Close(1.8);
+                }
+                else if (Hotkey.Combine(keys) is { } key && Hotkey.CanBind(key))
+                {
+                    Assign(key);
+                    if (AppServices.UsedForTyping(key))
+                        _keyNote = $"{AppServices.KeyName(key)} is normally used for typing. Check it is not one you need.";
+                    cover.Finished("Button set", AppServices.KeyName(key), "Hold it to talk.");
+                    Close(1.2);
+                }
+                else Close(0.2); // cancelled
+            }),
+            keys => Dispatcher.BeginInvoke(() =>
+            {
+                if (!done && Hotkey.Combine(keys) is { } held) cover.Holding(AppServices.KeyName(held));
+            }));
     }
 
     private void Typing()
@@ -273,14 +294,15 @@ public sealed class SettingsPage : UserControl, IPage
         : pack == ModelPack.ParakeetMultilingual ? "Parakeet 0.6B v3 (25 European languages)"
         : "Parakeet 0.6B v2 (English only, standard)";
 
+    // In everyday words: the sizes are added up in the card on memory use.
     private static string About(ModelPack pack) =>
         pack == ModelPack.Canary
-            ? "Less memory and keeps punctuation, but more mistakes. Can invent words in a noisy room."
+            ? "A middle ground. May invent words if it’s noisy."
         : pack == ModelPack.ParakeetSmall
-            ? "Least memory and quickest. More mistakes, weaker punctuation."
+            ? "Quickest and lightest, with more mistakes."
         : pack == ModelPack.ParakeetMultilingual
-            ? "Same memory as standard."
-            : "Most accurate. About 700 MB of memory.";
+            ? "English and other languages."
+            : "The most accurate. Works your computer harder.";
 
     private void LanguageModels()
     {
@@ -294,7 +316,9 @@ public sealed class SettingsPage : UserControl, IPage
         });
         toggle.IsEnabled = installed.Count > 0;
         body.Children.Add(Ui.Row("Say commands your own way",
-            installed.Count > 0 ? "Risky guesses ask first. Nothing is remembered." : "Download a model below first.",
+            installed.Count > 0
+                ? "Say “it’s too loud”, or describe what to click. Risky guesses ask first."
+                : "Download a model below first.",
             toggle));
 
         // With the switch off no model is in use; choosing one turns it on.
@@ -318,6 +342,10 @@ public sealed class SettingsPage : UserControl, IPage
             warning.SetResourceReference(TextBlock.ForegroundProperty, "Bad");
             body.Children.Add(warning);
         }
+
+        var speech = ModelPack.ChosenRecognizer(S.SpeechModel);
+        _right.Children.Add(MemoryUse.Card(speech, SpeechName(speech), current,
+            current is null ? null : LanguageName(current)));
     }
 
     private static string LanguageName(ModelPack pack) => pack.Id switch
@@ -327,12 +355,12 @@ public sealed class SettingsPage : UserControl, IPage
         _ => "Qwen2.5 1.5B (light)",
     };
 
-    // What choosing a language model costs. Only the 1.5B figures have been measured.
+    // What choosing a language model costs.
     private static string Cost(ModelPack pack) => pack.Id switch
     {
-        "reasoner-3b" => "About 2.5 GB of memory, slower. NOT for commercial use.",
-        "reasoner-7b" => "About 5.5 GB of memory, slowest.",
-        _ => "About 1.2 GB of memory, quickest.",
+        "reasoner-3b" => "No better in tests. NOT for commercial use.",
+        "reasoner-7b" => "Best at finding things on screen, but slow.",
+        _ => "Quickest. Weaker at finding things on screen.",
     };
 
     // One model: in use, ready to use, or to be downloaded.
@@ -359,8 +387,9 @@ public sealed class SettingsPage : UserControl, IPage
 
         var size = pack.TotalBytes >= 1_000_000_000 ? $"{pack.TotalBytes / 1_073_741_824.0:0.0} GB" : $"{pack.TotalBytes / 1_048_576.0:0} MB";
         var bar = new ProgressBar { Maximum = 100, Visibility = Visibility.Collapsed, Margin = new Thickness(0, 6, 0, 0) };
-        var status = Ui.Text($"{about} {size} from {pack.Source}.", "Hint");
+        var status = Ui.Text($"{about} Downloads from {pack.Source}.", "Hint");
         var button = Ui.Button("Download", () => { });
+        button.ToolTip = $"{size} download"; // there for anyone on a slow or limited connection
         Border? row = null;
         button.Click += async (_, _) =>
         {

@@ -18,6 +18,27 @@ internal static class Ui
     }
 
     /// <summary>
+    /// Like <see cref="Text"/>, for a sentence that may name the Windows key: that is drawn as a
+    /// small icon, which a text box cannot hold, so such a sentence goes in a rich text box.
+    /// </summary>
+    public static Control Sentence(string text, string style = "Body")
+    {
+        if (!text.Contains(AppServices.WindowsKey)) return Text(text, style);
+
+        var box = new RichTextBox();
+        box.SetResourceReference(FrameworkElement.StyleProperty, style + "Sentence");
+        var size = style == "Hint" ? 13.5 : 15;
+        var paragraph = new System.Windows.Documents.Paragraph { Margin = default };
+        paragraph.Inlines.AddRange(Keycap.Inlines(text, box, size * Keycap.Blended));
+        box.Document = new System.Windows.Documents.FlowDocument(paragraph)
+        {
+            PagePadding = default,
+            TextAlignment = TextAlignment.Left,
+        };
+        return box;
+    }
+
+    /// <summary>
     /// For a one-line preview of something long. A text box cannot trim with dots by itself.
     /// </summary>
     public static string Preview(string text, int most)
