@@ -70,7 +70,7 @@ internal static class Report
 
             report.AppendLine($"## {Path.GetFileNameWithoutExtension(file)}: {passed} of {total} passed ({nothing} did nothing, {wrong} wrong action)");
             report.AppendLine();
-            report.AppendLine("| # | Said in command mode | Wanted | What it did | Handled by | Result |");
+            report.AppendLine("| # | Said in Nova Mode | Wanted | What it did | Handled by | Result |");
             report.AppendLine("|---|---|---|---|---|---|");
             foreach (var row in rows) report.AppendLine(row);
             report.AppendLine();

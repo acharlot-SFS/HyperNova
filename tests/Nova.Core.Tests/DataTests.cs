@@ -42,7 +42,7 @@ public sealed class DataTests : IDisposable
 
         // Settings from the version with three keys and a wake word.
         File.WriteAllText(Path.Combine(_dir, "settings.json"),
-            """{ "PushToTalkKey": "F8", "HandsFreeKey": "LeftCtrl", "CommandKey": 42075, "WakeWord": "Nova", "CommandPhrase": "command mode" }""");
+            """{ "PushToTalkKey": "F8", "HandsFreeKey": "LeftCtrl", "CommandKey": 42075, "WakeWord": "Nova", "CommandPhrase": "Nova Mode" }""");
         var old = new DataStore(_dir, new Xor()).Settings;
         Assert.Equal(HotkeyKind.F8, old.PushToTalkKey);
         Assert.Equal("Nova", old.CommandWord);
@@ -80,7 +80,7 @@ public sealed class DataTests : IDisposable
         Directory.CreateDirectory(_dir);
         File.WriteAllText(Path.Combine(_dir, "settings.json"), "{ not json");
         var store = new DataStore(_dir, new NoProtection());
-        Assert.Equal(HotkeyKind.RightAlt, store.Settings.PushToTalkKey);
+        Assert.Equal(Settings.DefaultKey, store.Settings.PushToTalkKey);
         Assert.True(File.Exists(Path.Combine(_dir, "settings.json.broken")));
     }
 

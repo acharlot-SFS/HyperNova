@@ -289,13 +289,13 @@ internal static class LiveScenario
             Check("mentioning the phrase mid-sentence is typed",
                 Eventually(() => Typed()) && !engine.CommandMode, Log());
 
-            // Into command mode, in one long press
+            // Into Nova Mode, in one long press
             Fresh();
             Press();
             mic.Play(Audio("mode"));
             mic.Play(new float[24000]);
             Check("“Nova” switches while the button is still held", Eventually(() => engine.CommandMode) && mic.IsOpen, Log());
-            Check("the marker then shows command mode",
+            Check("the marker then shows Nova Mode",
                 engine.Resting is { Kind: NoticeKind.Command }, engine.Resting?.ToString() ?? "nothing");
             mic.Play(Audio("tab"));
             mic.Play(new float[24000]);
@@ -308,7 +308,7 @@ internal static class LiveScenario
 
             Fresh();
             Hold("tab");
-            Check("the next press is still in command mode", Eventually(() => Logged("DO    keys Ctrl+T")) && !Typed(), Log());
+            Check("the next press is still in Nova Mode", Eventually(() => Logged("DO    keys Ctrl+T")) && !Typed(), Log());
 
             Fresh();
             Hold("start_day");
@@ -317,7 +317,7 @@ internal static class LiveScenario
             // Typing without leaving
             Fresh();
             Hold("type_move");
-            Check("“type …” types and stays in command mode",
+            Check("“type …” types and stays in Nova Mode",
                 Eventually(() => Logged("TYPE  Can we move the call to 3 PM?")) && engine.CommandMode, Log());
             Check("without pressing Enter", !Logged("DO    Sent"), Log());
 

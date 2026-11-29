@@ -15,7 +15,7 @@ public enum CustomKind
     Command,
 }
 
-/// <summary>A phrase you chose for something you want done, said in command mode.</summary>
+/// <summary>A phrase you chose for something you want done, said in Nova Mode.</summary>
 public sealed class CustomCommand
 {
     public string Phrase { get; set; } = "";

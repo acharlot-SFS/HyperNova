@@ -27,12 +27,15 @@ public enum AppTheme { System, Light, Dark }
 public sealed class Settings
 {
     /// <summary>The one button held to talk. (Named as it was when there were several.)</summary>
-    public HotkeyKind PushToTalkKey { get; set; } = HotkeyKind.RightAlt;
+    public HotkeyKind PushToTalkKey { get; set; } = DefaultKey;
+
+    /// <summary>The Windows key and Alt, held together.</summary>
+    public static readonly HotkeyKind DefaultKey = Hotkey.Combine([0x5B, 0xA4])!.Value;
 
     /// <summary>Said while holding the button to switch from typing to commands.</summary>
     public string CommandWord { get; set; } = DefaultCommandWord;
 
-    /// <summary>Said on its own in command mode to switch back to typing.</summary>
+    /// <summary>Said on its own in Nova Mode to switch back to typing.</summary>
     public string TypingWord { get; set; } = DefaultTypingWord;
 
     public const string DefaultCommandWord = "Nova";
@@ -104,7 +107,7 @@ public sealed class Settings
     /// <summary>Repairs values a hand-edited file may have broken.</summary>
     public Settings Validate()
     {
-        if (!Hotkey.CanBind(PushToTalkKey)) PushToTalkKey = HotkeyKind.RightAlt;
+        if (!Hotkey.CanBind(PushToTalkKey)) PushToTalkKey = DefaultKey;
         CommandWord = WordProblem(CommandWord) is null ? CommandWord.Trim() : DefaultCommandWord;
         TypingWord = WordProblem(TypingWord, CommandWord) is null ? TypingWord.Trim() : DefaultTypingWord;
         if (WordProblem(TypingWord, CommandWord) is not null) CommandWord = DefaultCommandWord;

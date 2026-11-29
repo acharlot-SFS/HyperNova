@@ -4,7 +4,7 @@ using Nova.Core.Commands;
 
 namespace Nova.App.Pages;
 
-/// <summary>Your own phrases for command mode: the list, and the form beside it.</summary>
+/// <summary>Your own phrases for Nova Mode: the list, and the form beside it.</summary>
 public sealed class PhrasesPage : UserControl, IPage
 {
     private static readonly (CustomKind Kind, string Label, string Does, string Hint)[] Kinds =

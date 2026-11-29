@@ -28,7 +28,8 @@ public static class Log
     public static void Info(string message) => Write("info", message);
 
     public static void Error(string message, Exception? e = null) =>
-        Write("error", e is null ? message : $"{message}: {e.GetType().Name}: {e.Message}");
+        // Not e.Message: its words come from Windows or a library, and could quote what was being typed.
+        Write("error", e is null ? message : $"{message}: {e.GetType().Name} 0x{e.HResult:X8} in {e.TargetSite?.DeclaringType?.Name}.{e.TargetSite?.Name}");
 
     private static void Write(string level, string message)
     {

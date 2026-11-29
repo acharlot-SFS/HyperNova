@@ -107,7 +107,7 @@ public partial class MainWindow : Window
                 "Words" => new WordsPage(_services),
                 "Settings" => new SettingsPage(_services, ShowSetup),
                 "Guide" => new GuidePage(_services, () => Navigate("Home"), ShowCommands),
-                _ => new HomePage(_services, ShowSetup, ShowCommands, ShowGuide),
+                _ => new HomePage(_services, ShowSetup, ShowGuide),
             };
             _pages[name] = page;
         }
@@ -129,7 +129,7 @@ public partial class MainWindow : Window
     public void ShowCommands() => Navigate("Commands");
 
     // Not one of the tabs, so none of them is left looking chosen.
-    private void ShowGuide()
+    internal void ShowGuide()
     {
         foreach (var button in Navigation.Children.OfType<RadioButton>()) button.IsChecked = false;
         Show("Guide");
@@ -202,7 +202,7 @@ public partial class MainWindow : Window
             : $"Say “{Ui.Said(settings.CommandWord)}” to turn on";
         var colour = Theme.Mode(command ? settings.CommandColour : settings.VoiceColour);
         LogoShape.Fill = colour;
-        // The lines are faint in voice typing, and plainly the other colour in command mode.
+        // The lines are faint in Scribe Mode, and plainly the other colour in Nova Mode.
         for (var i = 0; i < Rings.Length; i++)
         {
             var ring = (Ellipse)Backdrop.Children[i];

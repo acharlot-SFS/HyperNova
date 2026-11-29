@@ -1,5 +1,7 @@
 # NovaVoice
 
+*Talk to your computer, not the cloud.*
+
 **Nova** is voice typing for Windows. Hold one button, talk, and your words are typed where the
 cursor is. When you want to, switch to Nova Mode by voice and run the computer instead.
 Speech is recognised **on your own computer**: no account, no servers, no word limits.
@@ -22,8 +24,12 @@ dotnet publish src\Nova.App -c Release -r win-x64 --self-contained true -o dist\
 .\dist\Nova\Nova.exe
 ```
 
+If you do not have the code yet, first run
+`git clone https://github.com/acharlot-SFS/NovaVoice.git` and `cd NovaVoice`.
+
 `scripts\publish.ps1`, `install.ps1` and `uninstall.ps1` automate this (tests, copy to
-`%LOCALAPPDATA%\Programs\NovaVoice`, Start menu entry). PowerShell's default `Restricted` policy
+`%LOCALAPPDATA%\Programs\NovaVoice`, Start menu entry). `publish.ps1 -Zip` also makes a zip and its
+SHA-256 for a release. PowerShell's default `Restricted` policy
 refuses to run scripts; whether to allow them is your choice, and nothing above needs it.
 
 On first run, setup downloads the speech detector and the standard speech model (about 461 MB,
@@ -34,7 +40,7 @@ to practise in. **Nothing else is ever downloaded unless you press Download for 
 
 | To | Do this |
 | --- | --- |
-| Type with your voice | Hold **Right Alt**, talk, let go |
+| Type with your voice | Hold **Windows + Alt**, talk, let go |
 | Go hands-free | Tap it twice; tap once more, or click the **×** on the marker, to stop |
 | Switch to Nova Mode | Hold it and say just “**Nova**”, then pause |
 | Type something without leaving Nova Mode | Say “**type** see you at three” |
@@ -122,8 +128,10 @@ Both mode colours can be changed. The marker never takes the keyboard from the a
 
 ## The window
 
-- **Home:** what Nova is doing, how to use it, your last 100 dictations in a scrolling list (Copy, and
-  Show more for long ones), the logo pulsing as you talk and a practice box.
+- **Home:** what Nova is doing and how to use it, your last 100 dictations in a scrolling list
+  (Copy, and Show more for long ones), and a practice box. The logo pulses as you talk. On the
+  planet below it: words dictated today, roughly the time that saved (typing at 40 words a minute
+  against speaking at 150), and the microphone in use, by name.
 - **Commands:** everything you can say in Nova Mode, grouped.
 - **Phrases:** your own words for Nova Mode, to open an app or website, press keys, type some
   text or run a built-in command. They come before the built-in ones.
@@ -143,6 +151,15 @@ Text on the pages can be highlighted and copied.
 Typed text is tidied by rules on your computer: filler words are removed, changes of mind are
 followed (“meet at three, no, four” becomes “meet at four”), numbers and lists are written out
 properly, and terminals get terminal-friendly text. Choose Full, Lightly or Not at all.
+
+It works from what the speech model writes, including its punctuation, so results depend a little
+on how you speak:
+
+- A bare “no”, “actually” or “sorry” only counts as a change of mind when it is heard as an aside,
+  set off by pauses.
+- **Hands-free cleans each phrase on its own.** A change of mind, a list or an email layout that
+  spans a pause is not followed. Hold the button to say it all in one go.
+- Terminals get no final full stop, and shell commands are written as commands.
 
 ## Speech models
 
@@ -220,7 +237,7 @@ Qwen2.5 3B and 7B and Qwen3.5 2B were tried too and are not offered: the 3B did 
 the 1.5B and is not licensed for business, the 7B was matched by the 4B in far more memory, and
 the 2B did no better than the 1.5B.
 
-`tools\Nova.Cli\eval\results.md` lists phrases from an earlier version; regenerate with
+The test requests are in `tools\Nova.Cli\eval`. Write a report with
 `nova-cli report <out.md> <file.tsv>...`, or try your own wording with
 `nova-cli think "make it quieter"`. Set `NOVA_REASONER` to `reasoner-qwen35-4b` or
 `reasoner-gemma4-e4b` to try a larger model with these.
@@ -234,7 +251,7 @@ Everything stays on the computer. Your voice is turned into text in memory and n
 | Downloaded models | `%LOCALAPPDATA%\NovaVoice\models` |
 | Settings | `%APPDATA%\NovaVoice\settings.json` |
 | History, phrases, spellings, shortcuts (encrypted for your Windows account) | `%APPDATA%\NovaVoice` |
-| Error log (never records what was said) | `%APPDATA%\NovaVoice\nova.log` |
+| Error log (kinds of error only, never what was said) | `%APPDATA%\NovaVoice\nova.log` |
 
 History can be switched off or erased under **Settings → General**. The only network use is
 downloading a model when you ask for it.
@@ -247,23 +264,20 @@ file”). With it enforced, verdicts during development were unpredictable: some
 were blocked, and at least one blocked build ran a few hours later. A blocked app closes
 immediately without a window.
 
-Your options:
+The dependable answer is to **code-sign the build** with a certificate from a trusted authority
+(for example Azure Artifact Signing). Sign `Nova.exe` and the `Nova*.dll` files, and any other
+file Windows still reports. It is needed anyway to hand a built copy of Nova to anyone else.
 
-1. **Code-sign the build** with a certificate from a trusted authority (for example Azure
-   Artifact Signing). This is the dependable fix, and it is needed anyway to give Nova to anyone
-   else. Sign `Nova.exe` and the `Nova*.dll` files; sign any other file Windows still reports.
-2. **Turn Smart App Control off** (Windows Security → App & browser control). It works, but it
-   lowers the protection of the whole PC and may not be reversible without resetting Windows, so
-   check that first.
-
-Nova's scripts never change this setting, and the project does not try to get around it. To see
-what was blocked: Event Viewer → Applications and Services Logs → Microsoft → Windows →
-CodeIntegrity → Operational, event 3077.
+Nova and its scripts never change this setting, and the project does not try to get around it. We
+do not recommend turning it off for Nova: it protects the whole PC, and may not be possible to turn
+back on without resetting Windows. To see what was blocked: Event Viewer → Applications and
+Services Logs → Microsoft → Windows → CodeIntegrity → Operational, event 3077.
 
 ## Known limits
 
 - Windows blocks input into apps running as administrator.
-- Right Alt is AltGr on many international layouts; pick another button in Settings.
+- Windows + Alt is the button unless you choose another. In a combination, other apps may see the
+  first key go down before the last one does.
 - With “type …” in Nova Mode, a pause ends the typing; what follows is taken as a command.
 - Pressing by name depends on apps exposing their controls to Windows accessibility; some draw
   their own and cannot be read.
@@ -279,7 +293,7 @@ src/Nova.Engine   microphone, speech models, the button, typing, UI Automation, 
 src/Nova.App      WPF app: window, on-screen marker, tray, setup
 tools/Nova.Cli    diagnostics and end-to-end checks
 tests/            unit tests for Nova.Core
-website/          static landing page (out of date: describes an earlier hands-free version)
+website/          static landing page; its pictures come from Nova.exe --screenshots
 ```
 
 ```powershell
@@ -312,3 +326,8 @@ NVIDIA Parakeet TDT 0.6B and 110M and Canary 180M Flash (CC BY 4.0) · Silero VA
 [llama.cpp](https://github.com/ggml-org/llama.cpp) and
 [LLamaSharp](https://github.com/SciSharp/LLamaSharp) (MIT) ·
 [NAudio](https://github.com/naudio/NAudio) (MIT)
+
+## Licence
+
+Nova's code is under the [MIT licence](LICENSE). The libraries it is built with and the models it
+downloads have their own, listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

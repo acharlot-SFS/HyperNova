@@ -15,13 +15,19 @@
     <SelfContained>false</SelfContained>
     <Version>1.0.0</Version>
     <Product>Nova Voice</Product>
-    <Description>Hands-free voice typing and voice commands for Windows, on your own computer.</Description>
+    <Description>Voice typing and voice commands for Windows, on your own computer.</Description>
   </PropertyGroup>
 
   <ItemGroup>
     <!-- Windows Forms is only used for the tray icon; keep WPF names unambiguous. -->
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The licences travel with a built copy. -->
+    <None Include="..\..\LICENSE" Link="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

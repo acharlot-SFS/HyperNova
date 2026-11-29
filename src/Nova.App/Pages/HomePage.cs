@@ -12,7 +12,6 @@ public sealed class HomePage : UserControl, IPage
 {
     private readonly AppServices _services;
     private readonly Action _runSetup;
-    private readonly Action _showCommands;
     private readonly Action _showGuide;
 
     private readonly Border _status = Ui.Card(new StackPanel());
@@ -47,15 +46,18 @@ public sealed class HomePage : UserControl, IPage
     private readonly System.Windows.Threading.DispatcherTimer _held = new() { Interval = TimeSpan.FromMilliseconds(30) };
     private Task _starting = Task.CompletedTask;
 
+    // Microphones come and go without telling the page, and a new day starts without it too.
+    private readonly System.Windows.Threading.DispatcherTimer _look = new() { Interval = TimeSpan.FromSeconds(3) };
+    private PlanetFigures? _planet;
+
     // Recent entries the user has opened out to read in full.
     private readonly HashSet<Guid> _open = [];
 
-    public HomePage(AppServices services, Action runSetup, Action showCommands, Action showGuide)
+    public HomePage(AppServices services, Action runSetup, Action showGuide)
     {
         _showGuide = showGuide;
         _services = services;
         _runSetup = runSetup;
-        _showCommands = showCommands;
 
         _list = new RecentList(Recent) { MaxHeight = ShortestList };
 
@@ -69,7 +71,16 @@ public sealed class HomePage : UserControl, IPage
         _try.SizeChanged += (_, _) => Fit(_room);
         var beside = new StackPanel { Children = { _how, _recent, tryCard } };
         _list.PreviewMouseWheel += PassWheelOn;
-        Unloaded += (_, _) => Animate(false);
+        _look.Tick += (_, _) =>
+        {
+            if (IsVisible) _planet?.Update();
+        };
+        Loaded += (_, _) => _look.Start();
+        Unloaded += (_, _) =>
+        {
+            _look.Stop();
+            Animate(false);
+        };
         _held.Tick += (_, _) =>
         {
             if (!Nova.Engine.Windows.Pointer.MainButtonDown) LetGo();
@@ -261,29 +272,25 @@ public sealed class HomePage : UserControl, IPage
             panel.Children.Add(Centred("or click and hold the logo", "Hint", new Thickness(0, 8, 0, 0)));
         }
 
-        _status.Child = new ShrinkToFit
-        {
-            Child = WithTagline(panel, Tagline.Build(Theme.Mode(command ? settings.CommandColour : settings.VoiceColour))),
-        };
-    }
+        // Sky, with the logo in it, over a planet that runs to the card's edges.
+        var colour = Theme.Mode(command ? settings.CommandColour : settings.VoiceColour);
+        panel.Children.Insert(0, Catchphrase.Build(colour));
+        panel.Margin = new Thickness(20, 0, 20, 0);
+        panel.VerticalAlignment = VerticalAlignment.Center;
 
-    // The orb's panel in the middle of the card, and the tagline halfway down the room above it.
-    private static Grid WithTagline(FrameworkElement panel, FrameworkElement tagline)
-    {
-        var grid = new Grid();
-        foreach (var height in new[]
-                 {
-                     new GridLength(0.5, GridUnitType.Star), GridLength.Auto, new GridLength(0.5, GridUnitType.Star),
-                     GridLength.Auto, new GridLength(1, GridUnitType.Star),
-                 })
-            grid.RowDefinitions.Add(new RowDefinition { Height = height });
+        var planet = _planet = new PlanetFigures(_services, colour);
+        var sky = new ShrinkToFit { Child = panel };
+        var stars = new Stars();
+        var card = new Grid { RowDefinitions = { new RowDefinition(), new RowDefinition { Height = GridLength.Auto } } };
+        Grid.SetRowSpan(stars, 2);
+        Grid.SetRow(planet, 1);
+        card.Children.Add(stars);
+        card.Children.Add(sky);
+        card.Children.Add(planet);
+        card.SizeChanged += (_, e) => planet.Compact(e.NewSize.Height < 590);
 
-        tagline.Margin = new Thickness(0, 8, 0, 8);
-        Grid.SetRow(tagline, 1);
-        Grid.SetRow(panel, 3);
-        grid.Children.Add(tagline);
-        grid.Children.Add(panel);
-        return grid;
+        _status.Padding = default;
+        _status.Child = card;
     }
 
     // An unseen disc over the logo, inside the inner ring, that takes the press.
@@ -368,14 +375,10 @@ public sealed class HomePage : UserControl, IPage
         var nova = Theme.Mode(settings.CommandColour);
 
         var heading = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
-        var all = Ui.Button("See all commands", _showCommands);
-        var more = Ui.Button("More details \u2192", _showGuide, "Link");
-        more.Margin = new Thickness(0, 0, 8, 0);
-        DockPanel.SetDock(all, Dock.Right);
+        var more = Ui.Button("More details \u2192", _showGuide);
         DockPanel.SetDock(more, Dock.Right);
         var title = Ui.Text("How to use Nova", "Heading");
         title.VerticalAlignment = VerticalAlignment.Center;
-        heading.Children.Add(all);
         heading.Children.Add(more);
         heading.Children.Add(title);
 

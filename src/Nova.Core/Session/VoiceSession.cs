@@ -66,7 +66,7 @@ public sealed record Outcome(OutcomeKind Kind, IReadOnlyList<VoiceAction> Action
 }
 
 /// <summary>
-/// Remembers whether what is said gets typed or obeyed, and reads what is said in command mode.
+/// Remembers whether what is said gets typed or obeyed, and reads what is said in Nova Mode.
 /// In typing mode the only thing it listens for is the word that switches over.
 /// </summary>
 public sealed partial class VoiceSession(Func<SessionOptions> options, TimeProvider? clock = null)
@@ -177,7 +177,7 @@ public sealed partial class VoiceSession(Func<SessionOptions> options, TimeProvi
         CommandParser.Normalize(LeadingNoise().Replace(transcript.Trim() + " ", "")).Length == 0;
 
     /// <summary>
-    /// Reads one utterance said in command mode. <paramref name="startedAt"/> is when the speaker
+    /// Reads one utterance said in Nova Mode. <paramref name="startedAt"/> is when the speaker
     /// began, so a "yes" said before the question was asked is not taken as its answer.
     /// </summary>
     public Outcome Command(string transcript, DateTimeOffset? startedAt = null, Func<Front>? front = null)
@@ -193,7 +193,7 @@ public sealed partial class VoiceSession(Func<SessionOptions> options, TimeProvi
             // The switch back happens only for its word alone.
             if (IsTypingWord(CommandParser.Normalize(whole), o)) return BackToTyping();
 
-            // Already in command mode, saying its word first ("Nova, reload") is harmless.
+            // Already in Nova Mode, saying its word first ("Nova, reload") is harmless.
             var text = StripCommandWord(whole, out var after) ? after : whole;
             var normalized = CommandParser.Normalize(text);
             if (normalized.Length == 0) return Outcome.Ignored;

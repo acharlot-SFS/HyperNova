@@ -17,7 +17,7 @@ $shell = New-Object -ComObject WScript.Shell
 $link = $shell.CreateShortcut($shortcut)
 $link.TargetPath = Join-Path $target "Nova.exe"
 $link.WorkingDirectory = $target
-$link.Description = "Hands-free voice typing"
+$link.Description = "Voice typing and voice commands"
 $link.Save()
 
 Write-Host "Installed to $target. Open Nova from the Start menu."

@@ -21,6 +21,7 @@ internal static class Diagnostics
         var failures = 0;
 
         Check("Microphones", () => string.Join(", ", MicCapture.DeviceNames()));
+        Check("Default microphone", () => DefaultMicrophone.Name() ?? "Windows will not say");
 
         Check("Microphone opens", () =>
         {
@@ -69,7 +70,7 @@ internal static class Diagnostics
 
         Check("Keyboard hook", () =>
         {
-            using var hook = new KeyboardHook(() => HotkeyKind.RightAlt, () => false);
+            using var hook = new KeyboardHook(() => Settings.DefaultKey, () => false);
             return hook.Installed ? "installs" : throw new InvalidOperationException("could not install");
         });
 

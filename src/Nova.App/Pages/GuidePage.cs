@@ -20,7 +20,6 @@ public sealed class GuidePage : UserControl, IPage
     private const string Around = "M4,12 A8,8 0 1 0 7,5.8 M7,2 V6.5 H11.5";
     private const string Information = "M12,3 A9,9 0 1 0 12,21 A9,9 0 1 0 12,3 M12,11 V16 M12,7.5 H12.1";
     private const string LetGo = "M12,15 V4 M7,9 L12,4 L17,9 M5,20 H19";
-    private const string Twice = "M3,9 L9,15 M9,9 L3,15 M13,9 C13,5 21,5 21,9 C21,12 13,17 13,19 H21";
     private const string Pausing = "M9,5 V19 M15,5 V19";
     private const string Speaking = "M4,10 V14 M8,6 V18 M12,9 V15 M16,4 V20 M20,10 V14";
     private const string Broken = "M8,7 H10 M14,7 H16 M20,9 L21,11 M21,13 L20,15 M16,17 H14 M10,17 H8 M4,15 L3,13 M3,11 L4,9";
@@ -87,9 +86,9 @@ public sealed class GuidePage : UserControl, IPage
             new(Do(LetGo, "Release", scribe), "Your words appear"),
             new(() => Action(Logo(scribe), "Hold the logo", scribe), "Works like the key"));
         Section(Endless, scribe, "Hands-free", "Keep talking, hold nothing.", "Turns itself off after 2 quiet minutes.",
-            new(() => Action(Picture(Twice, scribe, 18), "Double-tap", scribe, Keycap.Of(key, 13)), "Starts listening"),
+            new(() => WithKey("Double-tap", key, null, scribe), "Starts listening"),
             new(Do(Pausing, "Pause", scribe), "Words are typed"),
-            new(() => TapOrCross(key, scribe), "Stops"));
+            new(() => WithKey("Tap", key, "or \u00D7", scribe), "Stops"));
         Section(Arrow, nova, "Nova Mode", "Talk, and it runs your PC.", null,
             new(Word(novaWord, nova), "Switches on"),
             new(Do(Speaking, "Speak, then pause", nova), "The command runs"),
@@ -195,26 +194,21 @@ public sealed class GuidePage : UserControl, IPage
         Padding = new Thickness(10, 4, 10, 5),
     };
 
-    // Something to do, with its picture, and the key it is done with if there is one.
-    private static WrapPanel Action(FrameworkElement picture, string label, SolidColorBrush colour, FrameworkElement? key = null)
+    // Something to do, with its picture.
+    private static WrapPanel Action(FrameworkElement picture, string label, SolidColorBrush colour)
     {
         picture.Margin = new Thickness(0, 0, 9, 0);
-        var row = new WrapPanel { Children = { picture, Words(label, colour) } };
-        if (key is not null)
-        {
-            key.Margin = new Thickness(9, 0, 0, 0);
-            row.Children.Add(key);
-        }
-
-        return row;
+        return new WrapPanel { Children = { picture, Words(label, colour) } };
     }
 
-    // "Tap [key] or ×": how hands-free is ended.
-    private static WrapPanel TapOrCross(string key, SolidColorBrush colour)
+    // Words around the key they are about, as in "Tap [key] or ×".
+    private static WrapPanel WithKey(string before, string key, string? after, SolidColorBrush colour)
     {
         var cap = Keycap.Of(key, 13);
         cap.Margin = new Thickness(9, 0, 9, 0);
-        return new WrapPanel { Children = { Words("Tap", colour), cap, Words("or ×", colour) } };
+        var row = new WrapPanel { Children = { Words(before, colour), cap } };
+        if (after is not null) row.Children.Add(Words(after, colour));
+        return row;
     }
 
     private static TextBox Words(string label, SolidColorBrush colour)

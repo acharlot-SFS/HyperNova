@@ -8,7 +8,7 @@ public sealed class ParserOptions
     public bool RemoteEnabled { get; init; }
 }
 
-/// <summary>Maps a spoken command (said in command mode) to actions.</summary>
+/// <summary>Maps a spoken command (said in Nova Mode) to actions.</summary>
 public static partial class CommandParser
 {
     private static readonly string[] Ordinals =

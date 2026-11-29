@@ -20,7 +20,7 @@ public readonly record struct KeyResult(HotkeyEvent Event, bool Swallow, IReadOn
 /// prompt), and without this a "stuck" key would disable the button.
 /// </param>
 /// <param name="alwaysHide">
-/// True in command mode, where keys are pressed for you while the button is held, so the button
+/// True in Nova Mode, where keys are pressed for you while the button is held, so the button
 /// itself must not reach other apps.
 /// </param>
 public sealed class HotkeyTracker(Func<HotkeyKind> binding, Func<int, bool>? stillDown = null, Func<bool>? alwaysHide = null)
@@ -58,7 +58,7 @@ public sealed class HotkeyTracker(Func<HotkeyKind> binding, Func<int, bool>? sti
     }
 
     /// <summary>
-    /// Command mode began while the button was held. Returns the keys other apps still think are
+    /// Nova Mode began while the button was held. Returns the keys other apps still think are
     /// down, which must now be released; their repeats stay hidden.
     /// </summary>
     public IReadOnlyList<int> Detach()

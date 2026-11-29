@@ -3,7 +3,7 @@ using System.Windows.Controls;
 
 namespace Nova.App.Pages;
 
-/// <summary>Everything that can be said in command mode, grouped, for looking things up.</summary>
+/// <summary>Everything that can be said in Nova Mode, grouped, for looking things up.</summary>
 public sealed class CommandsPage : UserControl, IPage
 {
     private readonly AppServices _services;

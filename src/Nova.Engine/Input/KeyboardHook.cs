@@ -45,7 +45,7 @@ public sealed class KeyboardHook : IDisposable
     }
 
     /// <summary>
-    /// Releases a held button as far as other apps are concerned, because command mode began
+    /// Releases a held button as far as other apps are concerned, because Nova Mode began
     /// while it was down and keys are about to be pressed on the user's behalf.
     /// </summary>
     public void Detach() => Lift(_tracker.Detach());

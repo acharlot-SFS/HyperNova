@@ -22,6 +22,7 @@ internal static class Screenshots
         var home = Path.Combine(Path.GetTempPath(), "nova-shots-" + Guid.NewGuid().ToString("N"));
         Environment.SetEnvironmentVariable("NOVA_MODELS", AppPaths.Models);
         Environment.SetEnvironmentVariable("NOVA_HOME", home);
+        Pages.PlanetFigures.MicrophoneForPictures = "Headset Microphone";
         try
         {
             var data = new DataStore(AppPaths.Data, new DpapiProtector());
@@ -74,6 +75,11 @@ internal static class Screenshots
                     Save(window, 1536, 881, Path.Combine(folder, $"{theme}-command.png".ToLowerInvariant()));
                 engine.SetCommandMode(false);
 
+                // Tall enough to show every row.
+                window.ShowGuide();
+                for (var pass = 0; pass < 2; pass++)
+                    Save(window, 1124, 1010, Path.Combine(folder, $"{theme}-guide.png".ToLowerInvariant()));
+
                 window.ShowSetup();
                 Save(window, 1124, 741, Path.Combine(folder, $"{theme}-setup.png".ToLowerInvariant()));
                 window.Close();
@@ -113,12 +119,20 @@ internal static class Screenshots
 
     private static void Sample(DataStore data)
     {
-        var now = DateTimeOffset.Now;
-        data.History.Add(new HistoryEntry { At = now.AddMinutes(-42), Text = "Hey Sam, the demo is Friday at 5 PM.", App = "Slack" });
-        for (var i = 1; i <= 40; i++)
-            data.History.Add(new HistoryEntry { At = now.AddMinutes(-42 - i), Text = $"Earlier note number {i} about the project plan.", App = "Slack" });
-        data.History.Add(new HistoryEntry { At = now.AddMinutes(-8), Text = "Three things I need:\n1. The logo files\n2. The brand colors\n3. The homepage copy", App = "Outlook" });
-        data.History.Add(new HistoryEntry { At = now.AddMinutes(-2), Text = "We need a way to see the full line of what was recently typed when it is too long for the space it has been given.", App = "Terminal" });
+        // A fixed time today, so that "words today" is the same whenever the pictures are made.
+        var now = new DateTimeOffset(DateTime.Today.AddHours(15));
+        data.History.Add(new HistoryEntry { At = now.AddMinutes(-42), Text = "Hey Sam, the demo is Friday at 5 PM.", App = "Slack", Words = 8 });
+        string[] earlier =
+        [
+            "Can we move the call to 3 PM?",
+            "The build is green, so I am merging it now.",
+            "Thanks for the notes. I will reply properly tomorrow.",
+            "Book the flight for Tuesday morning.",
+        ];
+        for (var i = 0; i < 40; i++)
+            data.History.Add(new HistoryEntry { At = now.AddMinutes(-43 - i), Text = earlier[i % earlier.Length], App = "Slack", Words = 30 });
+        data.History.Add(new HistoryEntry { At = now.AddMinutes(-8), Text = "Three things I need:\n1. The logo files\n2. The brand colors\n3. The homepage copy", App = "Outlook", Words = 14 });
+        data.History.Add(new HistoryEntry { At = now.AddMinutes(-2), Text = "Here is the plan: finish the design first, then start coding, and review it together on Friday afternoon.", App = "Terminal", Words = 20 });
 
         data.Personal.Dictionary.Add(new DictionaryEntry { Word = "Kubernetes", SoundsLike = ["cooper netties", "cuber nettys"] });
         data.Personal.Dictionary.Add(new DictionaryEntry { Word = "Priya", SoundsLike = ["pria"] });
