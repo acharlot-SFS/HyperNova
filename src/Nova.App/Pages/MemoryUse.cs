@@ -17,12 +17,10 @@ internal static class MemoryUse
         : 870; // the multilingual model has not been measured; it is the same size as the standard one
 
     /// <summary>What a language model adds once loaded, in megabytes.</summary>
-    private static int Language(ModelPack pack) => pack.Id switch
-    {
-        "reasoner-3b" => 2210,
-        "reasoner-7b" => 4770,
-        _ => 1230,
-    };
+    private static int Language(ModelPack pack) =>
+        pack == ModelPack.ReasonerLarge ? 5440
+        : pack == ModelPack.ReasonerMedium ? 2960
+        : 1230;
 
     private static string Size(int megabytes) =>
         megabytes < 1000 ? $"{megabytes} MB" : $"{megabytes / 1024.0:0.0} GB";

@@ -42,6 +42,7 @@ public sealed class HomePage : UserControl, IPage
     // The logo doubles as a talk button: held down, it does what the talk key does.
     private UIElement? _button; // rebuilt with the orb, so not something to hold on to
     private readonly System.Windows.Threading.DispatcherTimer _held = new() { Interval = TimeSpan.FromMilliseconds(30) };
+    private Task _starting = Task.CompletedTask;
 
     // Recent entries the user has opened out to read in full.
     private readonly HashSet<Guid> _open = [];
@@ -168,21 +169,25 @@ public sealed class HomePage : UserControl, IPage
     {
         e.Handled = true;
         var engine = _services.Engine;
-        if (engine.Talking) return; // the talk key has it
+        if (engine.Talking || _held.IsEnabled) return; // the talk key has it
 
         // If Nova itself has the keyboard and nowhere to put words, they go in the practice box.
         if (!engine.CommandMode && Window.GetWindow(this) is { IsActive: true } &&
             System.Windows.Input.Keyboard.FocusedElement is not TextBox { IsReadOnly: false })
             _practice.Focus();
 
-        engine.StartTalking();
-        if (engine.Talking) _held.Start();
+        // Off this thread: opening a sleeping microphone takes most of a second, and the window has to
+        // keep drawing meanwhile, not least to say it is not ready.
+        _starting = Task.Run(engine.StartTalking);
+        _held.Start();
     }
 
     private void LetGo()
     {
         _held.Stop();
-        _services.Engine.StopTalking();
+        // After the start has finished, however briefly the button was held.
+        var engine = _services.Engine;
+        _starting = _starting.ContinueWith(_ => engine.StopTalking(), TaskScheduler.Default);
     }
 
     private void UpdateStatus()

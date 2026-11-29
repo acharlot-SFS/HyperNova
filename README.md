@@ -42,6 +42,10 @@ to practise in. **Nothing else is ever downloaded unless you press Download for 
 The microphone is open only while the button is held. Pressing some other key while holding it
 cancels.
 
+Opening a microphone that has been idle can take most of a second. Until sound is arriving, the
+marker’s outline is broken into dashes and its insides are grey: wait for it to turn solid before
+you talk.
+
 You can also **click and hold the logo** on the Home page. It does what the button does, in
 whichever mode is set, and leaves the keyboard in the app you were using, so the words go there.
 If Nova itself was the app in front, dictated words go into the “Try it here” box.
@@ -171,9 +175,13 @@ Download one under **Settings → Models**; pressing **Use** turns the feature o
 
 | Model | Download | Memory | Licence |
 | --- | --- | --- | --- |
-| Qwen2.5 1.5B | 1.0 GB | adds about 1.2 GB | Apache 2.0 |
-| Qwen2.5 3B | 2.0 GB | adds about 2.2 GB | Qwen research licence, **not for commercial use** |
-| Qwen2.5 7B | 4.4 GB | adds about 4.7 GB | Apache 2.0 |
+| Qwen2.5 1.5B (light) | 1.1 GB | adds about 1.2 GB | Apache 2.0 |
+| Qwen3.5 4B (medium) | 2.7 GB | adds about 2.9 GB | Apache 2.0 |
+| Gemma 4 E4B (largest) | 4.6 GB | adds about 5.3 GB | Apache 2.0 |
+
+The first comes from its maker. The other two are packaged for llama.cpp by
+[Unsloth](https://huggingface.co/unsloth) and the [llama.cpp project](https://huggingface.co/ggml-org).
+Every download is pinned to one published file and checked against its fingerprint.
 
 - Exact commands and your own phrases never touch the model, so they stay instant.
 - Dictation never reaches it.
@@ -183,26 +191,26 @@ Download one under **Settings → Models**; pressing **Use** turns the feature o
 - **Nothing it works out is remembered.** To make a phrase always do something, add it under
   Phrases.
 
-**How the three compare.** Typed test requests written during development, on a Ryzen AI 9 465
-laptop. The sets are small and the instructions were written with the 1.5B model, so read them as a
-rough guide.
+**How the three compare.** Typed test requests on a Ryzen AI 9 465 laptop. The sets are small,
+and the instructions were written with the 1.5B model, so read them as a rough guide.
 
-| | 1.5B | 3B | 7B |
+| | 1.5B | Qwen3.5 4B | Gemma 4 E4B |
 | --- | --- | --- | --- |
-| Everyday requests right (two held-back sets, 69 requests) | 64 | 60 | 65 |
-| Of those, did something other than asked | 1 | 2 | 0 |
-| Finds the thing on screen you describe (18 descriptions) | 12 | 13 | 15 |
-| Typical time for a request | 0.3 s | 0.45 s | 0.7 s |
-| Typical time to find something on screen | 1 s | 2 s | 4 s |
-| Time to load | 4 s | 8 s | 18 s |
+| Everyday requests right (99) | 88 | 94 | 96 |
+| Of those, acted wrongly without asking | 4 | 1 | 2 |
+| Finds the thing on screen you describe (30) | 20 | 27 | 30 |
+| Typical time for a request | 0.3 s | 0.7 s | 0.8 s |
+| Typical time to find something on screen | 1 s | 4 s | 3.5 s |
+| Time to load | 4 s | 14 s | 14 s |
 
-The 1.5B model alone, before any of Nova's rules and command fixes, got 28 of 36 on the first set.
-It is weakest on direction words (“I can barely hear anything” once turned the volume *down*).
+Qwen2.5 3B and 7B and Qwen3.5 2B were tried too and are not offered: the 3B did no better than
+the 1.5B and is not licensed for business, the 7B was matched by the 4B in far more memory, and
+the 2B did no better than the 1.5B.
 
 `tools\Nova.Cli\eval\results.md` lists phrases from an earlier version; regenerate with
 `nova-cli report <out.md> <file.tsv>...`, or try your own wording with
-`nova-cli think "make it quieter"`. Set `NOVA_REASONER` to `reasoner-3b` or `reasoner-7b` to try a
-larger model with these.
+`nova-cli think "make it quieter"`. Set `NOVA_REASONER` to `reasoner-qwen35-4b` or
+`reasoner-gemma4-e4b` to try a larger model with these.
 
 ## Your data
 
@@ -286,7 +294,8 @@ $cli = ".\tools\Nova.Cli\bin\Debug\net10.0-windows\win-x64\nova-cli.exe"
 
 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache 2.0) ·
 NVIDIA Parakeet TDT 0.6B and 110M and Canary 180M Flash (CC BY 4.0) · Silero VAD (MIT) ·
-[Qwen2.5](https://huggingface.co/Qwen) (1.5B and 7B Apache 2.0; 3B research licence) ·
+[Qwen2.5 and Qwen3.5](https://huggingface.co/Qwen) (Apache 2.0) ·
+[Gemma 4](https://huggingface.co/google) (Apache 2.0) ·
 [llama.cpp](https://github.com/ggml-org/llama.cpp) and
 [LLamaSharp](https://github.com/SciSharp/LLamaSharp) (MIT) ·
 [NAudio](https://github.com/naudio/NAudio) (MIT)

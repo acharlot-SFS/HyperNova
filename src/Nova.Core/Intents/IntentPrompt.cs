@@ -3,7 +3,7 @@ using System.Text;
 namespace Nova.Core.Intents;
 
 /// <summary>
-/// The instructions for the on-device model, in the chat format Qwen expects. Everything up to
+/// The instructions for the on-device model, written in ChatML (see <see cref="Chat"/>). Everything up to
 /// the request itself is identical every time, so the model only has to read it once.
 /// </summary>
 public static class IntentPrompt

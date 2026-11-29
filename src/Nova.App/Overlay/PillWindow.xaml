@@ -31,5 +31,10 @@
                        FontSize="12" MaxWidth="520" TextWrapping="Wrap" />
         </StackPanel>
     </Border>
+        <!-- The outline in pieces, while the microphone is not hearing yet. It lies over the capsule's own. -->
+        <Rectangle x:Name="Dashes" Margin="12" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                   Width="{Binding ActualWidth, ElementName=Pill}" Height="{Binding ActualHeight, ElementName=Pill}"
+                   Opacity="{Binding Opacity, ElementName=Pill}" RadiusX="14" RadiusY="14"
+                   StrokeThickness="1.25" StrokeDashArray="3,2.5" Visibility="Collapsed" IsHitTestVisible="False" />
     </Grid>
 </Window>

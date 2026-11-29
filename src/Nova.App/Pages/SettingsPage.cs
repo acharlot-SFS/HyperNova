@@ -348,20 +348,16 @@ public sealed class SettingsPage : UserControl, IPage
             current is null ? null : LanguageName(current)));
     }
 
-    private static string LanguageName(ModelPack pack) => pack.Id switch
-    {
-        "reasoner-3b" => "Qwen2.5 3B (medium)",
-        "reasoner-7b" => "Qwen2.5 7B (largest)",
-        _ => "Qwen2.5 1.5B (light)",
-    };
+    private static string LanguageName(ModelPack pack) =>
+        pack == ModelPack.ReasonerLarge ? "Gemma 4 E4B (largest)"
+        : pack == ModelPack.ReasonerMedium ? "Qwen3.5 4B (medium)"
+        : "Qwen2.5 1.5B (light)";
 
     // What choosing a language model costs.
-    private static string Cost(ModelPack pack) => pack.Id switch
-    {
-        "reasoner-3b" => "No better in tests. NOT for commercial use.",
-        "reasoner-7b" => "Best at finding things on screen, but slow.",
-        _ => "Quickest. Weaker at finding things on screen.",
-    };
+    private static string Cost(ModelPack pack) =>
+        pack == ModelPack.ReasonerLarge ? "The most accurate. Asks the most of your computer."
+        : pack == ModelPack.ReasonerMedium ? "More accurate, especially on screen. Slower."
+        : "Quickest. Weaker at finding things on screen.";
 
     // One model: in use, ready to use, or to be downloaded.
     private UIElement ModelRow(ModelPack pack, string name, string about, bool inUse, Action use)
@@ -385,7 +381,7 @@ public sealed class SettingsPage : UserControl, IPage
             return running;
         }
 
-        var size = pack.TotalBytes >= 1_000_000_000 ? $"{pack.TotalBytes / 1_073_741_824.0:0.0} GB" : $"{pack.TotalBytes / 1_048_576.0:0} MB";
+        var size = pack.Bytes >= 1_000_000_000 ? $"{pack.Bytes / 1_073_741_824.0:0.0} GB" : $"{pack.Bytes / 1_048_576.0:0} MB";
         var bar = new ProgressBar { Maximum = 100, Visibility = Visibility.Collapsed, Margin = new Thickness(0, 6, 0, 0) };
         var status = Ui.Text($"{about} Downloads from {pack.Source}.", "Hint");
         var button = Ui.Button("Download", () => { });
@@ -502,7 +498,7 @@ public sealed class SettingsPage : UserControl, IPage
 
         var credits = Ui.Text(
             "Built on open models and libraries: NVIDIA Parakeet TDT 0.6B and 110M and Canary 180M Flash (CC BY 4.0), " +
-            "Silero VAD (MIT), sherpa-onnx (Apache 2.0), Qwen2.5 (1.5B and 7B Apache 2.0; 3B research licence), " +
+            "Silero VAD (MIT), sherpa-onnx (Apache 2.0), Qwen2.5 and Qwen3.5 (Apache 2.0), Gemma 4 (Apache 2.0), " +
             "llama.cpp and LLamaSharp (MIT) and NAudio (MIT).", "Hint");
         _right.Children.Add(credits);
     }

@@ -24,6 +24,9 @@ public sealed record Notice(NoticeKind Kind, string Text, TimeSpan? Duration = n
 {
     /// <summary>The mode at the time, which gives "working" its colour.</summary>
     public bool InCommandMode { get; init; }
+
+    /// <summary>The button is down but the microphone is not delivering sound yet.</summary>
+    public bool NotReady { get; init; }
 }
 
 /// <summary>
@@ -33,6 +36,7 @@ public sealed record Notice(NoticeKind Kind, string Text, TimeSpan? Duration = n
 public sealed class NovaEngine : IDisposable
 {
     private static readonly TimeSpan LongestHold = TimeSpan.FromMinutes(6);
+    private static readonly TimeSpan LongestWake = TimeSpan.FromSeconds(1);
 
     // How long nothing must have been said before the speech model is loaded afresh to free memory.
     private static readonly TimeSpan Lull = TimeSpan.FromSeconds(30);
@@ -63,6 +67,10 @@ public sealed class NovaEngine : IDisposable
         public DateTimeOffset At => at;
         public List<float> Audio { get; } = [];
         public float Peak { get; set; }
+
+        // Set once sound is really arriving; until then, what is said is lost.
+        public bool Hearing { get; set; }
+        public int Silent { get; set; } // samples of pure silence delivered while waking
 
         // Used by the speech thread.
         public Phase Phase { get; set; }
@@ -137,7 +145,7 @@ public sealed class NovaEngine : IDisposable
         get
         {
             // No words: the marker's colour and shape say enough while nothing needs reading.
-            if (_hold is not null) return new Notice(Hearing, "");
+            if (_hold is { } hold) return new Notice(Hearing, "") { NotReady = !hold.Hearing };
 
             return Volatile.Read(ref _waiting) > 0
                 ? new Notice(NoticeKind.Working, "") { InCommandMode = CommandMode }
@@ -312,6 +320,10 @@ public sealed class NovaEngine : IDisposable
         var hold = new Hold(TakeSegmenter(), DateTimeOffset.UtcNow);
         lock (_audio) _hold = hold;
 
+        // Said before the microphone is opened, which can itself take a moment.
+        _noticeStays = true;
+        Notified?.Invoke(new Notice(Hearing, "") { NotReady = true, InCommandMode = CommandMode });
+
         if (!TryOpenMic())
         {
             _hold = null;
@@ -321,7 +333,6 @@ public sealed class NovaEngine : IDisposable
 
         // Loading while the command is still being said saves waiting for it afterwards.
         if (CommandMode) PrepareInterpreter();
-        Notify(Hearing, "", null);
         StateChanged?.Invoke();
     }
 
@@ -434,11 +445,20 @@ public sealed class NovaEngine : IDisposable
         foreach (var s in samples) peak = Math.Max(peak, Math.Abs(s));
         Level?.Invoke(peak);
 
+        var woke = false;
         lock (_audio)
         {
             _recording?.AddRange(samples);
             if (_hold is not { } hold) return;
             if (Duration(hold.Audio.Count) >= LongestHold) return;
+
+            if (!hold.Hearing)
+            {
+                // Some microphones send nothing but zeros while they wake. A real one always has a
+                // little noise, though one that gates it out is taken to be awake after a second.
+                hold.Silent += samples.Length;
+                if (peak > 0 || Duration(hold.Silent) >= LongestWake) woke = hold.Hearing = true;
+            }
 
             hold.Audio.AddRange(samples);
             hold.Peak = Math.Max(hold.Peak, peak);
@@ -446,6 +466,8 @@ public sealed class NovaEngine : IDisposable
             // Queued under the lock, so things are carried out in the order they were said.
             foreach (var segment in hold.Segmenter.Accept(samples)) Queue(hold, segment, silence);
         }
+
+        if (woke) Notify(Hearing, "", null);
     }
 
     private void Process()

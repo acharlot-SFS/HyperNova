@@ -26,7 +26,7 @@ static int Usage()
         nova-cli: diagnostics for Nova Voice
 
           models                     show which models are installed
-          models install <id|all>    download parakeet-v2, parakeet-v3, parakeet-110m, canary-180m, vad, reasoner[-3b|-7b]
+          models install <id|all>    download parakeet-v2, parakeet-v3, parakeet-110m, canary-180m, vad, reasoner[-qwen35-4b|-gemma4-e4b]
           transcribe <file.wav>...   transcribe recordings on this computer
           doctor                     check that Windows gives Nova what it needs (read only)
           e2e                        type and click for real, inside a test window only

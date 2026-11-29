@@ -33,7 +33,7 @@ public interface IItemChooser
 }
 
 /// <summary>
-/// A language model (Qwen2.5) running inside this process on the CPU. No server,
+/// A language model running inside this process on the CPU. No server,
 /// no network. The model reads the instructions once; each request then only costs the
 /// handful of words that were said and the few the model replies with.
 /// </summary>
@@ -88,7 +88,12 @@ public sealed class LocalReasoner : ICommandInterpreter, IItemChooser
     public ModelPack Model => _selected();
 
     // Bigger models are given longer before Nova gives up on them.
-    private double Slowness => _loadedPack?.Id switch { "reasoner-7b" => 4, "reasoner-3b" => 2, _ => 1 };
+    private double Slowness => _loadedPack is { } pack && pack.Id != ModelPack.Reasoner.Id ? 2 : 1;
+
+    private LLamaContext.State? _instructionsRead; // for models that cannot forget just the request
+
+    // The prompts are written in one chat format and rewritten for whichever model is loaded.
+    private static string For(ModelPack pack, string prompt) => Chat.In(pack.Chat, prompt);
 
     /// <summary>Why the model cannot be used, or null.</summary>
     public string? Problem => _failure is { } f && f.Pack.Id == Model.Id ? f.Message : null;
@@ -123,7 +128,7 @@ public sealed class LocalReasoner : ICommandInterpreter, IItemChooser
             _weights = LLamaWeights.LoadFromFile(parameters);
             var context = _weights.CreateContext(parameters);
 
-            var prefix = context.Tokenize(IntentPrompt.Prefix, addBos: false, special: true);
+            var prefix = context.Tokenize(For(pack, IntentPrompt.Prefix), addBos: false, special: true);
             if (prefix.Length > ContextSize - 256) throw new InvalidOperationException("The instructions are too long.");
             var batch = new LLamaBatch();
             for (var at = 0; at < prefix.Length; at += 512)
@@ -135,6 +140,7 @@ public sealed class LocalReasoner : ICommandInterpreter, IItemChooser
             }
 
             _prefixLength = prefix.Length;
+            if (pack.KeepsCopyOfInstructions) _instructionsRead = context.GetState();
             _context = context;
             _loadedPack = pack;
             _failure = null;
@@ -163,9 +169,10 @@ public sealed class LocalReasoner : ICommandInterpreter, IItemChooser
             {
                 var context = _context!;
                 // Forget the previous request but keep the instructions already read.
-                context.NativeHandle.MemorySequenceRemove(LLamaSeqId.Zero, _prefixLength, -1);
+                if (_instructionsRead is { } read) context.LoadState(read);
+                else context.NativeHandle.MemorySequenceRemove(LLamaSeqId.Zero, _prefixLength, -1);
 
-                var tokens = context.Tokenize(IntentPrompt.Suffix(request), addBos: false, special: true);
+                var tokens = context.Tokenize(For(_loadedPack!, IntentPrompt.Suffix(request)), addBos: false, special: true);
                 if (_prefixLength + tokens.Length + LongestReply >= ContextSize) return null;
 
                 var batch = new LLamaBatch();
@@ -232,7 +239,7 @@ public sealed class LocalReasoner : ICommandInterpreter, IItemChooser
                 while (true)
                 {
                     prompt = $"{ChoosingInstructions}<|im_start|>user\nScreen: {string.Join("; ", names.Take(count))}\nThey want: {clean}<|im_end|>\n<|im_start|>assistant\n";
-                    if (count <= 5 || context.Tokenize(prompt, addBos: false, special: true).Length < ChoosingContextSize - 64) break;
+                    if (count <= 5 || context.Tokenize(For(_loadedPack!, prompt), addBos: false, special: true).Length < ChoosingContextSize - 64) break;
                     count = count * 3 / 4;
                 }
 
@@ -264,7 +271,7 @@ public sealed class LocalReasoner : ICommandInterpreter, IItemChooser
     private string? Complete(LLamaContext context, string prompt, string grammar, Stopwatch timer, TimeSpan timeout)
     {
         context.NativeHandle.MemoryClear(true);
-        var tokens = context.Tokenize(prompt, addBos: false, special: true);
+        var tokens = context.Tokenize(For(_loadedPack!, prompt), addBos: false, special: true);
         if (tokens.Length >= ChoosingContextSize - 48) return null;
         var batch = new LLamaBatch();
         for (var at = 0; at < tokens.Length; at += 512)
@@ -310,6 +317,8 @@ public sealed class LocalReasoner : ICommandInterpreter, IItemChooser
     {
         _choosing?.Dispose();
         _choosing = null;
+        _instructionsRead?.Dispose();
+        _instructionsRead = null;
         _context?.Dispose();
         _context = null;
         _weights?.Dispose();

@@ -36,6 +36,12 @@ public partial class PillWindow : Window
     private static readonly TimeSpan Patience = TimeSpan.FromMilliseconds(250);
     private readonly DispatcherTimer _slow = new() { Interval = Patience };
     private Notice? _working; // asked for, not yet shown
+
+    // A microphone that is ready within this time never shows as not ready, so nothing flickers.
+    private static readonly TimeSpan WakingPatience = TimeSpan.FromMilliseconds(120);
+    private readonly DispatcherTimer _waking = new() { Interval = WakingPatience };
+    private Notice? _notReady; // asked for, not yet shown
+    private static readonly SolidColorBrush Asleep = Brush("#6E707A");
     private bool _workingFromResting;
 
     // Once shown, working stays at least this long (half a second once it has faded in), so it can be
@@ -71,6 +77,12 @@ public partial class PillWindow : Window
 
         _hide.Tick += (_, _) => Dismiss();
         _slow.Tick += (_, _) => StillWorking();
+        _waking.Tick += (_, _) =>
+        {
+            _waking.Stop();
+            if (_notReady is { } notice) Present(notice);
+            _notReady = null;
+        };
         _held.Tick += (_, _) =>
         {
             _held.Stop();
@@ -95,6 +107,22 @@ public partial class PillWindow : Window
 
     public void Show(Notice notice)
     {
+        _waking.Stop();
+        _notReady = null;
+        if (notice.NotReady)
+        {
+            // Whatever was up belongs to the last press.
+            _slow.Stop();
+            _working = null;
+            _hide.Stop();
+            _held.Stop();
+            _next = null;
+            _resting = false;
+            _notReady = notice;
+            _waking.Start();
+            return;
+        }
+
         if (notice.Kind == NoticeKind.Working && !_spinning)
         {
             Expect(notice, fromResting: false);
@@ -187,7 +215,7 @@ public partial class PillWindow : Window
     public void Refresh()
     {
         // A message that is up stays until it times out or is replaced.
-        if (_next is null && _working is null && (_resting || !IsVisible || _leaving))
+        if (_next is null && _working is null && _notReady is null && (_resting || !IsVisible || _leaving))
         {
             if (Resting?.Invoke() is { } now && now.Kind == NoticeKind.Working && !_spinning)
             {
@@ -282,12 +310,18 @@ public partial class PillWindow : Window
         Mark.Data = notice.Kind == NoticeKind.Error ? Logo.Warning : working ? Logo.Middle : Logo.Shape;
         var appearing = !IsVisible || _leaving;
         var look = (notice.Kind, notice.Text, working && notice.InCommandMode);
+        // Becoming ready is not a change of size, so it is shown at once, without a fade.
         var changed = appearing || look != _look;
         _look = look;
         Spinner.Stroke = brush;
         Spin(working);
-        Mark.Fill = brush;
-        Pill.BorderBrush = brush;
+        // Not ready: the same pill, with its insides grey and its outline in pieces.
+        var asleep = notice.NotReady;
+        var inside = asleep ? Asleep : brush;
+        Mark.Fill = inside;
+        Pill.BorderBrush = asleep ? Brushes.Transparent : brush;
+        Dashes.Stroke = brush;
+        Dashes.Visibility = asleep ? Visibility.Visible : Visibility.Collapsed;
         _shown = notice;
 
         var quiet = notice.Text.Length == 0;
@@ -295,11 +329,12 @@ public partial class PillWindow : Window
         Message.Visibility = quiet ? Visibility.Collapsed : Visibility.Visible;
 
         // The lines follow the voice in both modes; the colour says which one this is.
-        _meter = quiet && notice.Kind is NoticeKind.Listening or NoticeKind.Command;
-        Bars.Visibility = _meter ? Visibility.Visible : Visibility.Collapsed;
+        var listening = quiet && notice.Kind is NoticeKind.Listening or NoticeKind.Command;
+        _meter = listening && !asleep;
+        Bars.Visibility = listening ? Visibility.Visible : Visibility.Collapsed;
         foreach (var bar in _bars)
         {
-            bar.Fill = brush;
+            bar.Fill = inside;
             if (!_meter) bar.Height = Dot;
         }
 

@@ -11,7 +11,7 @@ internal static class Reasoning
 {
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
 
-    /// <summary>Set NOVA_REASONER to reasoner-3b or reasoner-7b to try another model.</summary>
+    /// <summary>Set NOVA_REASONER to reasoner-qwen35-4b or reasoner-gemma4-e4b to try another model.</summary>
     public static ModelPack Selected() => ModelPack.ReasonerById(Environment.GetEnvironmentVariable("NOVA_REASONER"));
 
     private static async Task<LocalReasoner?> Load(int? threads)

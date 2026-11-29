@@ -100,6 +100,8 @@ internal static class LiveScenario
             using var reasoner = new LocalReasoner(Reasoning.Selected);
             using var engine = new NovaEngine(data, executor, mic, reasoner.Installed ? reasoner : null);
             engine.Notified += n => notices.Enqueue(n.Text);
+            var notReady = new ConcurrentQueue<bool>();
+            engine.Notified += n => notReady.Enqueue(n.NotReady);
             if (!await engine.LoadAsync())
             {
                 Console.WriteLine(engine.Problem);
@@ -167,8 +169,12 @@ internal static class LiveScenario
             engine.SetCommandMode(false);
 
             // Typing
+            notReady.Clear();
             Press();
             Check("holding the button opens the microphone", mic.IsOpen);
+            Check("first saying it is not ready, then ready once sound arrives",
+                Eventually(() => notReady.ToArray() is [true, .., false]) && engine.Resting is { NotReady: false },
+                string.Join(' ', notReady));
             Check("and shows the voice marker", engine.Resting is { Kind: NoticeKind.Listening }, engine.Resting?.ToString() ?? "nothing");
             mic.Play(Audio("messy"));
             LetGo();
