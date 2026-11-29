@@ -1,7 +1,7 @@
 # NovaVoice
 
 **Nova** is voice typing for Windows. Hold one button, talk, and your words are typed where the
-cursor is. When you want to, switch to command mode by voice and run the computer instead.
+cursor is. When you want to, switch to Nova Mode by voice and run the computer instead.
 Speech is recognised **on your own computer**: no account, no servers, no word limits.
 
 (NovaVoice is the name of this repository. The app itself and its spoken word are "Nova".)
@@ -35,12 +35,16 @@ to practise in. **Nothing else is ever downloaded unless you press Download for 
 | To | Do this |
 | --- | --- |
 | Type with your voice | Hold **Right Alt**, talk, let go |
-| Switch to command mode | Hold it and say just “**Nova**”, then pause |
-| Type something without leaving command mode | Say “**type** see you at three” |
+| Go hands-free | Tap it twice; tap once more, or click the **×** on the marker, to stop |
+| Switch to Nova Mode | Hold it and say just “**Nova**”, then pause |
+| Type something without leaving Nova Mode | Say “**type** see you at three” |
 | Switch back to typing | Say “**scribe**” on its own |
 
-The microphone is open only while the button is held. Pressing some other key while holding it
-cancels.
+The microphone is open only while the button is held, or hands-free. Pressing some other key while
+holding it cancels.
+
+**Hands-free** keeps listening with nothing held: words are typed, or commands run, at each pause.
+It switches itself off after two minutes with nothing said, and when the screen locks.
 
 Opening a microphone that has been idle can take most of a second. Until sound is arriving, the
 marker’s outline is broken into dashes and its insides are grey: wait for it to turn solid before
@@ -54,18 +58,26 @@ If Nova itself was the app in front, dictated words go into the “Try it here�
 “Nova, open Chrome” said in one breath is typed like any other sentence, and “okay, scribe” does
 not switch back.
 
-**Typing mode** only types: nothing you say is obeyed, apart from “Nova” by itself as the first
+**Scribe Mode** only types: nothing you say is obeyed, apart from “Nova” by itself as the first
 thing in a press.
 
-**Command mode** carries out each command when you pause, so you can keep holding and say the
-next one. The mode stays until you switch back. Nova always starts in typing mode.
+**Programs running as administrator**, such as Task Manager, are closed to ordinary programs:
+Windows does not let Nova read, press or type anything in them. Nova says so, and keeps dictated
+words ready to paste.
+
+**Nova Mode** carries out each command when you pause, so you can keep holding and say the
+next one. The mode stays until you switch back. Nova always starts in Scribe Mode.
 
 - “Type …” types the words at your pause and does **not** press Enter; say “send it” for that.
   Anything after that pause is a command again.
 - “Type” on its own makes your next sentence the words.
 - Before something hard to undo, Nova asks. Hold the button and say “yes” or “no”.
+- **Follow-ups:** after “switch to the orders tab”, “close it” closes that tab; “bring it back”
+  reopens it; “do that again” repeats the last command. Closing a whole window this way asks
+  first. Nova forgets what “it” was after a minute, when you press a key or click, or when another
+  window comes forward. This works with or without a language model and is never saved.
 
-You can also flip **Command Mode** with the switch at the top of the window or from the
+You can also flip **Nova Mode** with the switch at the top of the window or from the
 notification-area icon. That only changes the mode; nothing happens until you hold the button.
 
 The button and both switching words are yours to choose, under Settings → Talking: press
@@ -73,7 +85,7 @@ The button and both switching words are yours to choose, under Settings → Talk
 combination of up to four, or a middle or side mouse button. In a combination, other apps may see
 the keys pressed before the last one, so press modifiers (Ctrl, Shift, Alt, Win) first.
 
-### Things to say in command mode
+### Things to say in Nova Mode
 
 | Say | What happens |
 | --- | --- |
@@ -112,8 +124,8 @@ Both mode colours can be changed. The marker never takes the keyboard from the a
 
 - **Home:** what Nova is doing, how to use it, your last 100 dictations in a scrolling list (Copy, and
   Show more for long ones), the logo pulsing as you talk and a practice box.
-- **Commands:** everything you can say in command mode, grouped.
-- **Phrases:** your own words for command mode, to open an app or website, press keys, type some
+- **Commands:** everything you can say in Nova Mode, grouped.
+- **Phrases:** your own words for Nova Mode, to open an app or website, press keys, type some
   text or run a built-in command. They come before the built-in ones.
 - **Words:** spellings for names and jargon, and text shortcuts that expand while you type.
 - **Settings:**
@@ -169,7 +181,7 @@ estimate for whichever models you have chosen.
 
 ## Saying it your own way (optional)
 
-With a language model, you don't need the exact command in command mode: “it's way too loud in
+With a language model, you don't need the exact command in Nova Mode: “it's way too loud in
 here” turns the volume down. It runs inside Nova on the CPU, with no server and no network call.
 Download one under **Settings → Models**; pressing **Use** turns the feature on. The bin
 beside any model you are not using uninstalls it, deleting its files.
@@ -252,7 +264,7 @@ CodeIntegrity → Operational, event 3077.
 
 - Windows blocks input into apps running as administrator.
 - Right Alt is AltGr on many international layouts; pick another button in Settings.
-- With “type …” in command mode, a pause ends the typing; what follows is taken as a command.
+- With “type …” in Nova Mode, a pause ends the typing; what follows is taken as a command.
 - Pressing by name depends on apps exposing their controls to Windows accessibility; some draw
   their own and cannot be read.
 - One press records at most six minutes.
@@ -262,7 +274,7 @@ CodeIntegrity → Operational, event 3077.
 ## Development
 
 ```
-src/Nova.Core     cleanup, command parsing, typing/command modes, storage (no Windows code)
+src/Nova.Core     cleanup, command parsing, typing/Nova Modes, storage (no Windows code)
 src/Nova.Engine   microphone, speech models, the button, typing, UI Automation, orchestration
 src/Nova.App      WPF app: window, on-screen marker, tray, setup
 tools/Nova.Cli    diagnostics and end-to-end checks

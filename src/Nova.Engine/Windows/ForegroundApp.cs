@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Diagnostics;
 
 namespace Nova.Engine.Windows;
@@ -36,10 +37,49 @@ public sealed record ForegroundApp(nint Window, int ProcessId, string Process, s
         "code" => "VS Code",
         "ms-teams" => "Teams",
         "explorer" => "File Explorer",
+        "taskmgr" => "Task Manager",
+        "systemsettings" => "Settings",
         "winword" => "Word",
         "olk" => "Outlook",
         _ => char.ToUpperInvariant(Process[0]) + Process[1..],
     };
+
+    /// <summary>
+    /// True when the window belongs to a program running as administrator and Nova is not, so
+    /// Windows blocks reading it, pressing its buttons and typing into it.
+    /// </summary>
+    public bool OutOfReach => ProcessId != 0 && !Environment.IsPrivilegedProcess && Elevated(ProcessId);
+
+    private static bool Elevated(int pid)
+    {
+        const uint QueryLimited = 0x1000, TokenQuery = 8;
+        const int TokenElevation = 20, AccessDenied = 5;
+        var process = OpenProcess(QueryLimited, false, pid);
+        if (process == 0) return Marshal.GetLastWin32Error() == AccessDenied;
+        try
+        {
+            // An ordinary program is not even allowed to look at an administrator's token.
+            if (!OpenProcessToken(process, TokenQuery, out var token)) return Marshal.GetLastWin32Error() == AccessDenied;
+            try { return GetTokenInformation(token, TokenElevation, out var elevated, 4, out _) && elevated != 0; }
+            finally { CloseHandle(token); }
+        }
+        finally
+        {
+            CloseHandle(process);
+        }
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern nint OpenProcess(uint access, bool inherit, int pid);
+
+    [DllImport("kernel32.dll")]
+    private static extern bool CloseHandle(nint handle);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern bool OpenProcessToken(nint process, uint access, out nint token);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern bool GetTokenInformation(nint token, int kind, out int value, int length, out int needed);
 
     public static ForegroundApp Current() => For(Native.GetForegroundWindow());
 

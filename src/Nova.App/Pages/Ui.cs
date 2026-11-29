@@ -17,6 +17,10 @@ internal static class Ui
         return box;
     }
 
+    /// <summary>A word to be said, as it is written on screen: with a capital.</summary>
+    public static string Said(string word) =>
+        string.Join(' ', word.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(w => char.ToUpper(w[0]) + w[1..]));
+
     /// <summary>A file size as people say it.</summary>
     public static string FileSize(long bytes) =>
         bytes >= 1_000_000_000 ? $"{bytes / 1_073_741_824.0:0.0} GB" : $"{bytes / 1_048_576.0:0} MB";

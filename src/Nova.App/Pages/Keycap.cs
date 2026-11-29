@@ -53,6 +53,31 @@ internal static class Keycap
         return name;
     }
 
+    /// <summary>A key that sits in a line of text like a word, its name level with the words around it.</summary>
+    public static Border InLine(string key)
+    {
+        // Its own line height: the paragraph's taller one would push the name to the top of the box.
+        var words = new TextBlock
+        {
+            FontSize = 12,
+            FontWeight = FontWeights.SemiBold,
+            LineHeight = double.NaN,
+            LineStackingStrategy = LineStackingStrategy.MaxHeight,
+        };
+        words.SetResourceReference(TextBlock.ForegroundProperty, "Text");
+        words.Inlines.AddRange(Inlines(key, words, 10));
+        var cap = new Border
+        {
+            Child = words,
+            BorderThickness = new Thickness(1.5, 1.5, 1.5, 2.5),
+            CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(7, 2, 7, 1),
+            Margin = new Thickness(1, 0, 1, -7),
+        };
+        cap.SetResourceReference(Border.BorderBrushProperty, "Line");
+        return cap;
+    }
+
     /// <summary>A line for somewhere that takes any element, with the Windows key drawn small.</summary>
     public static TextBlock Line(string sentence, double size)
     {

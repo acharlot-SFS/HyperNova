@@ -44,7 +44,7 @@ internal static class MemoryUse
 
         var notes = language is null
             ? "Very long dictation takes more for half a minute."
-            : $"About {Size(Speech(speech))} until you first use command mode. Very long dictation takes more for half a minute.";
+            : $"About {Size(Speech(speech))} until you first use Nova Mode. Very long dictation takes more for half a minute.";
         var note = Ui.Text(notes, "Hint");
         note.Margin = new Thickness(0, 6, 0, 0);
         body.Children.Add(note);

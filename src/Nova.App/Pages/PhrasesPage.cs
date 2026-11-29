@@ -35,7 +35,7 @@ public sealed class PhrasesPage : UserControl, IPage
         Shape(CustomKind.Open);
 
         var (listCard, list) = Ui.Titled("My phrases",
-            "Your own words for things Nova should do. Say them in command mode.");
+            "Your own words for things Nova should do. Say them in Nova Mode.");
         list.Children.Add(_entries);
 
         var form = new StackPanel();

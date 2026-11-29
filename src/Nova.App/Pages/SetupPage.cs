@@ -45,7 +45,7 @@ public sealed class SetupPage : UserControl
     private void Download()
     {
         var what = Ui.Section(_panel, "What Nova does");
-        what.Children.Add(Ui.Text("Hold one button and talk: your words are typed into whatever app you are in. When you want to, switch to command mode and run your computer by voice."));
+        what.Children.Add(Ui.Text("Hold one button and talk: your words are typed into whatever app you are in. When you want to, switch to Nova Mode and run your computer by voice."));
         var limits = Ui.Text(
             "It is not an assistant: it does not answer questions, write messages for you, or act on its own. " +
             "Your voice never leaves this computer.", "Hint");
@@ -163,8 +163,8 @@ public sealed class SetupPage : UserControl
 
         var keys = Ui.Section(_panel, "One button to remember");
         keys.Children.Add(Ui.Sentence($"Hold {talk}, talk, let go. Your words appear at the cursor."));
-        keys.Children.Add(Ui.Text($"Hold it and say just “{settings.CommandWord}” to give commands instead. Each one runs when you pause."));
-        keys.Children.Add(Ui.Text($"Hold it and say “{settings.TypingWord}” to go back to typing."));
+        keys.Children.Add(Ui.Text($"Hold it and say just “{Ui.Said(settings.CommandWord)}” to give commands instead. Each one runs when you pause."));
+        keys.Children.Add(Ui.Text($"Hold it and say “{Ui.Said(settings.TypingWord)}” to go back to typing."));
 
         var body = Ui.Section(_panel, "Practise here");
         var box = new TextBox

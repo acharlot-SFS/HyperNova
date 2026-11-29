@@ -13,11 +13,14 @@ public sealed class HomePage : UserControl, IPage
     private readonly AppServices _services;
     private readonly Action _runSetup;
     private readonly Action _showCommands;
+    private readonly Action _showGuide;
 
     private readonly Border _status = Ui.Card(new StackPanel());
     private readonly Border _how = Ui.Card(new StackPanel());
     private readonly Border _recent = Ui.Card(new StackPanel());
     private readonly Border _try;
+    // The right side scrolls by itself, so that the orb's card is always there to be seen.
+    private readonly ScrollViewer _scroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
 
     // The height the page may fill. The recent list scrolls within what is left of it.
     private const int Kept = 100;
@@ -47,8 +50,9 @@ public sealed class HomePage : UserControl, IPage
     // Recent entries the user has opened out to read in full.
     private readonly HashSet<Guid> _open = [];
 
-    public HomePage(AppServices services, Action runSetup, Action showCommands)
+    public HomePage(AppServices services, Action runSetup, Action showCommands, Action showGuide)
     {
+        _showGuide = showGuide;
         _services = services;
         _runSetup = runSetup;
         _showCommands = showCommands;
@@ -60,8 +64,6 @@ public sealed class HomePage : UserControl, IPage
         var (tryCard, tryBody) = Ui.Titled("Try it here");
         tryBody.Children.Add(_practice);
 
-        // The orb's card stretches to the height of the column beside it.
-        _status.MinHeight = 560;
         _try = tryCard;
         _how.SizeChanged += (_, _) => Fit(_room);
         _try.SizeChanged += (_, _) => Fit(_room);
@@ -72,13 +74,24 @@ public sealed class HomePage : UserControl, IPage
         {
             if (!Nova.Engine.Windows.Pointer.MainButtonDown) LetGo();
         };
-        Content = Ui.Columns((_status, 340), (beside, 0));
+        _scroll.Content = beside;
+        // The wheel works wherever the pointer is, though only the right side has anywhere to go.
+        _status.PreviewMouseWheel += (_, e) =>
+        {
+            e.Handled = true;
+            _scroll.ScrollToVerticalOffset(_scroll.VerticalOffset - e.Delta * 0.4);
+        };
+        Content = Ui.Columns((_status, 340), (_scroll, 0));
     }
 
-    /// <summary>Stretches "Recently typed" down to fill <paramref name="room"/>.</summary>
+    /// <summary>
+    /// Makes the page exactly <paramref name="room"/> tall, with "Recently typed" stretched to fill
+    /// what is left of the right side.
+    /// </summary>
     public void Fit(double room)
     {
         _room = room;
+        if (room > 0 && Math.Abs((double.IsNaN(Height) ? 0 : Height) - room) > 0.5) Height = room;
         if (room <= 0 || _how.ActualHeight <= 0 || _try.ActualHeight <= 0) return;
 
         // Each card has a margin below it.
@@ -169,12 +182,22 @@ public sealed class HomePage : UserControl, IPage
     {
         e.Handled = true;
         var engine = _services.Engine;
-        if (engine.Talking || _held.IsEnabled) return; // the talk key has it
+        if (_held.IsEnabled) return;
+        if (engine.HandsFree)
+        {
+            engine.ClickedNova();
+            _ = Task.Run(engine.StopHandsFree);
+            return;
+        }
+
+        if (engine.Talking) return; // the talk key has it
 
         // If Nova itself has the keyboard and nowhere to put words, they go in the practice box.
         if (!engine.CommandMode && Window.GetWindow(this) is { IsActive: true } &&
             System.Windows.Input.Keyboard.FocusedElement is not TextBox { IsReadOnly: false })
             _practice.Focus();
+
+        engine.ClickedNova(); // this click is no reason to forget what "it" is
 
         // Off this thread: opening a sleeping microphone takes most of a second, and the window has to
         // keep drawing meanwhile, not least to say it is not ready.
@@ -207,7 +230,7 @@ public sealed class HomePage : UserControl, IPage
         var title = engine.Loading ? "Getting ready…"
             : !engine.Ready ? engine.Problem ?? "Speech model not loaded"
             : engine.Problem is not null ? "Something needs attention"
-            : command ? "Command mode"
+            : command ? "Nova Mode"
             : "Ready to type";
         panel.Children.Add(Centred(title, "PageTitle", new Thickness(0, 22, 0, 6)));
 
@@ -238,8 +261,10 @@ public sealed class HomePage : UserControl, IPage
             panel.Children.Add(Centred("or click and hold the logo", "Hint", new Thickness(0, 8, 0, 0)));
         }
 
-        _status.Child = WithTagline(panel,
-            Tagline.Build(Theme.Mode(command ? settings.CommandColour : settings.VoiceColour)));
+        _status.Child = new ShrinkToFit
+        {
+            Child = WithTagline(panel, Tagline.Build(Theme.Mode(command ? settings.CommandColour : settings.VoiceColour))),
+        };
     }
 
     // The orb's panel in the middle of the card, and the tagline halfway down the room above it.
@@ -331,42 +356,154 @@ public sealed class HomePage : UserControl, IPage
         return word;
     }
 
+    private const string Microphone = "M9,2 H15 V12 A3,3 0 0 1 9,12 Z M5,11 A7,7 0 0 0 19,11 M12,18 V22 M8,22 H16";
+    private const string Arrow = "M5,3 L5,19 L9.3,15 L12.2,21.2 L15.2,19.8 L12.3,13.8 L18.2,13.6 Z";
+
+    // The two modes side by side. The tiles are built alike, a line and then two, so they sit level.
     private void UpdateHow()
     {
         var settings = _services.Settings;
-        var key = AppServices.KeyName(settings.PushToTalkKey).Replace(' ', ' ');
+        var key = AppServices.KeyName(settings.PushToTalkKey);
+        var scribe = Theme.Mode(settings.VoiceColour);
+        var nova = Theme.Mode(settings.CommandColour);
 
-        var body = new StackPanel();
-        var heading = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
+        var heading = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
         var all = Ui.Button("See all commands", _showCommands);
+        var more = Ui.Button("More details \u2192", _showGuide, "Link");
+        more.Margin = new Thickness(0, 0, 8, 0);
         DockPanel.SetDock(all, Dock.Right);
-        heading.Children.Add(all);
+        DockPanel.SetDock(more, Dock.Right);
         var title = Ui.Text("How to use Nova", "Heading");
         title.VerticalAlignment = VerticalAlignment.Center;
+        heading.Children.Add(all);
+        heading.Children.Add(more);
         heading.Children.Add(title);
-        body.Children.Add(heading);
 
-        var steps = new UniformGrid { Columns = 2 };
-        (string Title, string Detail)[] told =
-        [
-            ("Type with your voice", $"Click where the words should go, hold {key}, talk, then let go."),
-            ("Give commands", $"Hold {key}, say just “{settings.CommandWord}” and pause. Then each command runs when you pause."),
-            ("Type without leaving", "In command mode, say “type” and your words. Say “send it” to send."),
-            ("Go back to typing only", $"Say “{settings.TypingWord}” on its own."),
-        ];
-        for (var i = 0; i < told.Length; i++)
+        System.Windows.Documents.Run Word(string said) =>
+            new("\u201C" + said + "\u201D") { Foreground = nova, FontWeight = FontWeights.SemiBold };
+
+        var typing = Tile(Microphone, scribe, "Scribe Mode", Ui.Said(settings.TypingWord),
+            "Speech to text: your words are typed at the cursor.",
+            new System.Windows.Documents.Run("Hold "),
+            new System.Windows.Documents.InlineUIContainer(Keycap.InLine(key)) { BaselineAlignment = BaselineAlignment.Baseline },
+            new System.Windows.Documents.Run(" and talk. Release to see the text."),
+            new System.Windows.Documents.LineBreak(),
+            new System.Windows.Documents.Run("Double-tap for hands-free."));
+        var commanding = Tile(Arrow, nova, "Nova Mode", Ui.Said(settings.CommandWord),
+            "Open apps, switch tabs, scroll and click by voice.",
+            new System.Windows.Documents.Run("Say what to do, then pause."),
+            new System.Windows.Documents.LineBreak(),
+            new System.Windows.Documents.Run("Try "),
+            Word("Open Chrome"), new System.Windows.Documents.Run(", "),
+            Word("Scroll Down"), new System.Windows.Documents.Run(" or "),
+            Word("Close It"), new System.Windows.Documents.Run("."));
+
+        _how.Child = new StackPanel { Children = { heading, SideBySide(typing, commanding) } };
+    }
+
+    // Side by side where there is room for both; in a narrow window, one above the other, as lines
+    // that wrap would leave them uneven.
+    private static Grid SideBySide(FrameworkElement first, FrameworkElement second)
+    {
+        const double Gap = 10, Narrowest = 600;
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        grid.Children.Add(first);
+        grid.Children.Add(second);
+
+        void Arrange(bool stacked)
         {
-            var words = new StackPanel();
-            words.Children.Add(Ui.Text($"{i + 1}. {told[i].Title}"));
-            words.Children.Add(Ui.Sentence(told[i].Detail, "Hint"));
-            var step = Ui.Line(words);
-            step.Padding = new Thickness(0, 10, 0, 6);
-            step.Margin = i % 2 == 0 ? new Thickness(0, 0, 14, 0) : new Thickness(14, 0, 0, 0);
-            steps.Children.Add(step);
+            Grid.SetColumnSpan(first, stacked ? 2 : 1);
+            Grid.SetColumnSpan(second, stacked ? 2 : 1);
+            Grid.SetRow(second, stacked ? 1 : 0);
+            Grid.SetColumn(second, stacked ? 0 : 1);
+            first.Margin = stacked ? new Thickness(0, 0, 0, Gap) : new Thickness(0, 0, Gap / 2, 0);
+            second.Margin = stacked ? default : new Thickness(Gap / 2, 0, 0, 0);
         }
 
-        body.Children.Add(steps);
-        _how.Child = body;
+        Arrange(false);
+        grid.SizeChanged += (_, e) =>
+        {
+            if (e.WidthChanged) Arrange(e.NewSize.Width < Narrowest);
+        };
+        return grid;
+    }
+
+    // One mode: its picture and name, what to say to get into it, and how it is used.
+    private static Border Tile(string picture, SolidColorBrush colour, string name, string word, string about,
+        params System.Windows.Documents.Inline[] how)
+    {
+        var tag = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        var say = Ui.Text("say", "Hint");
+        say.VerticalAlignment = VerticalAlignment.Center;
+        say.Margin = new Thickness(6, 0, 6, 0);
+        tag.Children.Add(say);
+        tag.Children.Add(new Border
+        {
+            Child = new TextBlock { Text = "\u201C" + word + "\u201D", FontSize = 13.5, FontWeight = FontWeights.SemiBold, Foreground = colour },
+            Background = Tint(colour, 0x24),
+            CornerRadius = new CornerRadius(7),
+            Padding = new Thickness(8, 2, 8, 3),
+        });
+
+        var icon = new System.Windows.Shapes.Path
+        {
+            Data = Geometry.Parse(picture),
+            Stroke = colour,
+            StrokeThickness = 1.8,
+            Width = 24,
+            Height = 24,
+            Stretch = Stretch.Uniform,
+            StrokeStartLineCap = PenLineCap.Round,
+            StrokeEndLineCap = PenLineCap.Round,
+            StrokeLineJoin = PenLineJoin.Round,
+            Margin = new Thickness(0, 0, 10, 0),
+        };
+        var called = Ui.Text(name, "Heading");
+        called.VerticalAlignment = VerticalAlignment.Center;
+
+        var head = new DockPanel();
+        DockPanel.SetDock(tag, Dock.Right);
+        DockPanel.SetDock(icon, Dock.Left);
+        head.Children.Add(tag);
+        head.Children.Add(icon);
+        head.Children.Add(called);
+
+        var description = Ui.Text(about, "Hint");
+        description.Margin = new Thickness(0, 8, 0, 7);
+
+        var paragraph = new System.Windows.Documents.Paragraph
+        {
+            Margin = default,
+            LineHeight = 26,
+            LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+        };
+        paragraph.Inlines.AddRange(how);
+        var used = new RichTextBox
+        {
+            Document = new System.Windows.Documents.FlowDocument(paragraph) { PagePadding = default, TextAlignment = TextAlignment.Left },
+        };
+        used.SetResourceReference(StyleProperty, "HintSentence");
+
+        return new Border
+        {
+            Child = new StackPanel { Children = { head, description, used } },
+            CornerRadius = new CornerRadius(12),
+            BorderThickness = new Thickness(1),
+            BorderBrush = Tint(colour, 0x66),
+            Background = Tint(colour, 0x12),
+            Padding = new Thickness(14, 12, 14, 12),
+        };
+    }
+
+    private static SolidColorBrush Tint(SolidColorBrush colour, byte strength)
+    {
+        var tint = colour.Color;
+        tint.A = strength;
+        return new SolidColorBrush(tint);
     }
 
     // One line, cut to fit however wide the window is, with the rest a click away.

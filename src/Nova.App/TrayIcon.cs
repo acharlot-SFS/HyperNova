@@ -13,7 +13,7 @@ internal sealed class TrayIcon : IDisposable
 
     public TrayIcon(Action open, Action toggleCommands, Action quit)
     {
-        _commands = new Forms.ToolStripMenuItem("Command mode", null, (_, _) => toggleCommands());
+        _commands = new Forms.ToolStripMenuItem("Nova Mode", null, (_, _) => toggleCommands());
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add(new Forms.ToolStripMenuItem("Open Nova", null, (_, _) => open()));
         menu.Items.Add(_commands);
@@ -40,7 +40,7 @@ internal sealed class TrayIcon : IDisposable
         _icon.Visible = true;
         _drawn?.Dispose();
         _drawn = next;
-        _icon.Text = commandMode ? "Nova: command mode" : "Nova: typing mode";
+        _icon.Text = commandMode ? "Nova Mode" : "Nova: Scribe Mode";
     }
 
     public void Tip(string title, string text) => _icon.ShowBalloonTip(4000, title, text, Forms.ToolTipIcon.None);

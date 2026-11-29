@@ -193,7 +193,91 @@ internal static class LiveScenario
             Fresh();
             Press();
             LetGo();
-            Check("a tap says to hold the button", Noticed("Hold the key"), Log());
+            Check("a tap says to hold the button", Eventually(() => Noticed("Hold the key")) && !mic.IsOpen, Log());
+
+            // Hands-free: two taps, talk with nothing held, one more tap
+            void Tap()
+            {
+                Press();
+                LetGo();
+            }
+
+            void SayOnly(string name)
+            {
+                mic.Play(Audio(name));
+                mic.Play(new float[24000]);
+            }
+
+            Fresh();
+            Tap();
+            Thread.Sleep(120);
+            Tap();
+            Check("two taps go hands-free, with the microphone left open",
+                engine.HandsFree && mic.IsOpen && engine.Resting is { HandsFree: true } && !Noticed("Hold the key"), Log());
+            SayOnly("messy");
+            Check("words are typed at the pause, still hands-free",
+                Eventually(() => Logged("TYPE  Hey Sam, the demo is Friday at 5 PM.")) && engine.HandsFree, Log());
+            engine.HandleHotkey(HotkeyEvent.Cancelled);
+            Check("pressing other keys does not end it", engine.HandsFree && mic.IsOpen);
+            executor.Log.Clear();
+            SayOnly("mention");
+            Check("and the next sentence is typed too", Eventually(() => Typed()) && engine.HandsFree, Log());
+            executor.Log.Clear();
+            SayOnly("mode");
+            Check("“Nova” switches to commands hands-free", Eventually(() => engine.CommandMode) && engine.HandsFree, Log());
+            SayOnly("tab");
+            Check("a command runs at its pause", Eventually(() => Logged("DO    keys Ctrl+T")), Log());
+            SayOnly("joke");
+            Check("a request it cannot do says so", Eventually(() => Noticed("Didn't understand")), Log());
+            Thread.Sleep(200);
+            var shown = new ConcurrentQueue<Notice>();
+            void Watch(Notice n) => shown.Enqueue(n);
+            engine.Notified += Watch;
+            mic.Play(Audio("tab"));
+            Check("talking again clears the message and shows listening",
+                shown.ToArray() is [{ Kind: NoticeKind.Command, Text: "" }, ..], string.Join(" / ", shown.Select(n => $"{n.Kind} {n.Text}")));
+            engine.Notified -= Watch;
+            mic.Play(new float[24000]);
+            Eventually(() => Logged("DO    keys Ctrl+T"));
+            SayOnly("scribe");
+            Check("“scribe” goes back to typing, still hands-free", Eventually(() => !engine.CommandMode) && engine.HandsFree, Log());
+            executor.Log.Clear();
+            SayOnly("messy");
+            Check("and words are typed at their pause again",
+                Eventually(() => Logged("TYPE  Hey Sam, the demo is Friday at 5 PM.")) && engine.HandsFree, Log());
+            executor.Log.Clear();
+            Tap();
+            Thread.Sleep(900);
+            Check("one more tap ends it, typing nothing more",
+                !engine.HandsFree && !mic.IsOpen && engine.Resting is null && executor.Log.Count == 0 && !Noticed("Hold the key"), Log());
+
+            Fresh();
+            Tap();
+            Thread.Sleep(120);
+            Tap();
+            engine.StopHandsFree(); // what the X does
+            Check("the X ends it", !engine.HandsFree && !mic.IsOpen);
+
+            Fresh();
+            // A sleeping microphone holds up the events behind it: only their own times count.
+            engine.HandleHotkey(HotkeyEvent.Started, 100_000);
+            engine.HandleHotkey(HotkeyEvent.Stopped, 100_120);
+            engine.HandleHotkey(HotkeyEvent.Started, 100_300);
+            engine.HandleHotkey(HotkeyEvent.Stopped, 100_400);
+            Check("quick taps still count when they are handled late", engine.HandsFree);
+            var usual = engine.HandsFreeQuiet;
+            engine.HandsFreeQuiet = TimeSpan.FromSeconds(2);
+            mic.Play(new float[16000 * 3]);
+            Check("it switches itself off when nothing is said",
+                Eventually(() => !engine.HandsFree && !mic.IsOpen) && Eventually(() => Noticed("Hands-free off")), Log());
+            engine.HandsFreeQuiet = usual;
+
+            Fresh();
+            Tap();
+            Thread.Sleep(700);
+            Tap();
+            Thread.Sleep(700);
+            Check("two taps far apart are not hands-free", !engine.HandsFree && !mic.IsOpen, Log());
 
             Fresh();
             Hold("tab");

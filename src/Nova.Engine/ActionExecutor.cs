@@ -59,6 +59,11 @@ public sealed class ActionExecutor(AppCatalog apps, Func<bool> confirmDestructiv
             if (wider.Elements.Count > 0) (elements, items) = wider;
         }
 
+        // Title bar buttons are left out unless they were asked for by their own word.
+        var meant = Enumerable.Range(0, elements.Count).Where(i => ScreenElements.Meant(elements[i].Name, description)).ToList();
+        if (meant.Count < elements.Count)
+            (elements, items) = (meant.Select(i => elements[i]).ToList(), meant.Select(i => items[i]).ToList());
+
         if (_chosen.Window == app.Window && _chosen.Spoken == description &&
             elements.FirstOrDefault(e => e.Name == _chosen.Label) is { } same)
             return same;
@@ -98,6 +103,13 @@ public sealed class ActionExecutor(AppCatalog apps, Func<bool> confirmDestructiv
     {
         var app = Foreground();
         // With nowhere to type, keep the words ready to paste instead of losing them.
+        if (app.OutOfReach)
+        {
+            return TextInjector.CopyToClipboard(text)
+                ? ActionResult.Done($"{app.DisplayName} runs as administrator. Copied, press Ctrl+V")
+                : ActionResult.Failed($"{app.DisplayName} runs as administrator, so Nova can't type there");
+        }
+
         if (app.Kind == AppKind.Shell || app.Window == 0 ||
             (app.Kind != AppKind.Terminal && ScreenElements.FocusAcceptsText() == false))
         {
@@ -140,6 +152,12 @@ public sealed class ActionExecutor(AppCatalog apps, Func<bool> confirmDestructiv
     private ActionResult Perform(VoiceAction action, bool confirmed)
     {
         var app = Foreground();
+        // Windows does not let an ordinary program read or press anything in an administrator's
+        // window. Saying so beats claiming it was done.
+        if (app.OutOfReach && action is Send or PressKeys or ScratchLast or ClickByName or ClickByPosition or
+                Scroll or FocusTextBox or ControlWindow or SearchSite)
+            return ActionResult.Failed($"{app.DisplayName} runs as administrator, so Windows won't let Nova control it");
+
         switch (action)
         {
             case Send:

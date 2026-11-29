@@ -27,6 +27,9 @@ public sealed record Notice(NoticeKind Kind, string Text, TimeSpan? Duration = n
 
     /// <summary>The button is down but the microphone is not delivering sound yet.</summary>
     public bool NotReady { get; init; }
+
+    /// <summary>Listening without the button held, until it is tapped again or the X is clicked.</summary>
+    public bool HandsFree { get; init; }
 }
 
 /// <summary>
@@ -38,6 +41,14 @@ public sealed class NovaEngine : IDisposable
     private static readonly TimeSpan LongestHold = TimeSpan.FromMinutes(6);
     private static readonly TimeSpan LongestWake = TimeSpan.FromSeconds(1);
     private const float Asleep = 2.5f / 32768; // two steps of a 16-bit recording, and a little over
+
+    // A press shorter than this is a tap, and a second press this soon after it goes hands-free.
+    private const long TapAtMost = 300, SecondTapWithin = 400;
+
+    /// <summary>Hands-free listening switches itself off after this long with nothing said.</summary>
+    public TimeSpan HandsFreeQuiet { get; set; } = TimeSpan.FromMinutes(2);
+
+    private readonly Timer _tap;
 
     // How long nothing must have been said before the speech model is loaded afresh to free memory.
     private static readonly TimeSpan Lull = TimeSpan.FromSeconds(30);
@@ -73,6 +84,14 @@ public sealed class NovaEngine : IDisposable
         public bool Hearing { get; set; }
         public int Silent { get; set; } // samples of pure silence delivered while waking
 
+        // A press let go at once may be the first of two. These times are in the clock of the events.
+        public long PressedAt { get; init; }
+        public long? TappedAt { get; set; }
+        public bool HandsFree { get; set; }
+        public int Quiet { get; set; } // samples since anything was last said, hands-free
+        public bool Speaking { get; set; }
+        public bool Ending { get; set; }
+
         // Used by the speech thread.
         public Phase Phase { get; set; }
         public int Commands { get; set; }
@@ -103,6 +122,11 @@ public sealed class NovaEngine : IDisposable
     private (bool Thinking, SpeechSegmenter Segmenter)? _spare;
     private int _waiting;
     private volatile bool _noticeStays;
+
+    // Words on the marker, and since when: talking again puts the listening lines back.
+    private volatile bool _words;
+    private long _wordsSince;
+    private const long ReadingTime = 1200;
     private bool _disposed;
     private volatile bool _loadAgain;
 
@@ -126,6 +150,7 @@ public sealed class NovaEngine : IDisposable
         SystemEvents.PowerModeChanged += OnPowerChanged;
         SystemEvents.SessionSwitch += OnSessionSwitch;
         _lull = new Timer(_ => FreeMemory());
+        _tap = new Timer(_ => TapAlone());
         _worker = new Thread(Process) { IsBackground = true, Name = "Nova speech" };
         _worker.Start();
     }
@@ -133,6 +158,9 @@ public sealed class NovaEngine : IDisposable
     public bool Ready => _recognizer is not null;
     public bool Loading { get; private set; }
     public bool Talking => _hold is not null;
+
+    /// <summary>True while listening with no button held.</summary>
+    public bool HandsFree => _hold is { HandsFree: true };
 
     /// <summary>True while what is said is obeyed rather than typed.</summary>
     public bool CommandMode => _session.CommandMode;
@@ -146,7 +174,8 @@ public sealed class NovaEngine : IDisposable
         get
         {
             // No words: the marker's colour and shape say enough while nothing needs reading.
-            if (_hold is { } hold) return new Notice(Hearing, "") { NotReady = !hold.Hearing };
+            if (_hold is { } hold)
+                return new Notice(Hearing, "") { NotReady = !hold.Hearing, HandsFree = hold.HandsFree, InCommandMode = CommandMode };
 
             return Volatile.Read(ref _waiting) > 0
                 ? new Notice(NoticeKind.Working, "") { InCommandMode = CommandMode }
@@ -273,13 +302,20 @@ public sealed class NovaEngine : IDisposable
         StateChanged?.Invoke();
     }
 
-    public void HandleHotkey(HotkeyEvent e)
+    public void HandleHotkey(HotkeyEvent e) => HandleHotkey(e, Environment.TickCount64);
+
+    /// <param name="at">
+    /// When the key moved. Opening a sleeping microphone holds up the events behind it, so taps are
+    /// timed by when they happened rather than when they are handled.
+    /// </param>
+    public void HandleHotkey(HotkeyEvent e, long at)
     {
         switch (e)
         {
-            case HotkeyEvent.Started: StartTalking(); break;
-            case HotkeyEvent.Stopped: StopTalking(); break;
-            case HotkeyEvent.Cancelled: CancelTalking(); break;
+            case HotkeyEvent.Started: StartTalking(at); break;
+            case HotkeyEvent.Stopped: StopTalking(at); break;
+            // Hands-free, other keys are the user getting on with things.
+            case HotkeyEvent.Cancelled when !HandsFree: CancelTalking(); break;
         }
     }
 
@@ -309,8 +345,40 @@ public sealed class NovaEngine : IDisposable
         if (_data.Settings.EverydayLanguage && _interpreter is { Available: true }) _ = _interpreter.PrepareAsync();
     }
 
-    public void StartTalking()
+    public void StartTalking() => StartTalking(Environment.TickCount64);
+
+    private void StartTalking(long at)
     {
+        Hold? current;
+        var again = false;
+        lock (_audio)
+        {
+            current = _hold;
+            if (current is { TappedAt: { } tapped } && at - tapped <= SecondTapWithin)
+            {
+                // The second of two taps: carry on listening with nothing held.
+                _tap.Change(Timeout.Infinite, Timeout.Infinite);
+                current.TappedAt = null;
+                current.HandsFree = again = true;
+            }
+        }
+
+        if (again)
+        {
+            Cue(Chime.On);
+            Notify(Hearing, "", null);
+            StateChanged?.Invoke();
+            return;
+        }
+
+        if (current is { HandsFree: true })
+        {
+            StopHandsFree(); // one more tap ends it
+            return;
+        }
+
+        // A tap that was not followed in time, and has not been tidied away yet.
+        if (current is { TappedAt: not null }) TapAlone();
         if (Talking) return;
         if (!Ready)
         {
@@ -318,7 +386,7 @@ public sealed class NovaEngine : IDisposable
             return;
         }
 
-        var hold = new Hold(TakeSegmenter(), DateTimeOffset.UtcNow);
+        var hold = new Hold(TakeSegmenter(), DateTimeOffset.UtcNow) { PressedAt = at };
         lock (_audio) _hold = hold;
 
         // Said before the microphone is opened, which can itself take a moment.
@@ -337,7 +405,45 @@ public sealed class NovaEngine : IDisposable
         StateChanged?.Invoke();
     }
 
-    public void StopTalking()
+    public void StopTalking() => StopTalking(Environment.TickCount64);
+
+    private void StopTalking(long at)
+    {
+        lock (_audio)
+        {
+            // Hands-free, letting go means nothing: it ends with another press or the X.
+            if (_hold is not { HandsFree: false, TappedAt: null } hold) return;
+            if (at - hold.PressedAt < TapAtMost)
+            {
+                // Keep listening a moment in case a second tap follows.
+                hold.TappedAt = at;
+                _tap.Change(SecondTapWithin + 50, Timeout.Infinite);
+                return;
+            }
+        }
+
+        Finished(tapped: false);
+    }
+
+    // No second tap came.
+    private void TapAlone()
+    {
+        lock (_audio)
+        {
+            if (_hold is not { TappedAt: not null }) return;
+        }
+
+        Finished(tapped: true);
+    }
+
+    /// <summary>Ends hands-free listening. What was being said is still typed or obeyed.</summary>
+    public void StopHandsFree()
+    {
+        if (HandsFree) Finished(tapped: false);
+    }
+
+    // Listening is over, however it was started.
+    private void Finished(bool tapped)
     {
         Hold? hold;
         float[] samples;
@@ -356,8 +462,20 @@ public sealed class NovaEngine : IDisposable
         _mic.Stop();
         _ = Task.Run(PrepareSegmenter);
 
+        if (hold.HandsFree)
+        {
+            // Everything before this was handled at its pause.
+            Cue(Chime.Off);
+            foreach (var segment in rest) Queue(hold, segment, TimeSpan.Zero);
+            Notify(rest.Count > 0 || Volatile.Read(ref _waiting) > 0 ? NoticeKind.Working : NoticeKind.Success, "",
+                rest.Count > 0 || Volatile.Read(ref _waiting) > 0 ? null : 0.01);
+            Add(new Job(hold, [], Last: true, hold.At));
+            StateChanged?.Invoke();
+            return;
+        }
+
         var duration = Duration(samples.Length);
-        string? complaint = duration < TimeSpan.FromMilliseconds(250) ? "Hold the key while you talk"
+        string? complaint = tapped || duration < TimeSpan.FromMilliseconds(250) ? "Hold the key while you talk"
             : hold.Peak < 0.002f ? "Heard nothing. Is your mic muted?"
             : null;
         if (complaint is not null)
@@ -447,11 +565,13 @@ public sealed class NovaEngine : IDisposable
         Level?.Invoke(peak);
 
         var woke = false;
+        var enough = false;
+        var talkingAgain = false;
         lock (_audio)
         {
             _recording?.AddRange(samples);
             if (_hold is not { } hold) return;
-            if (Duration(hold.Audio.Count) >= LongestHold) return;
+            if (!hold.HandsFree && Duration(hold.Audio.Count) >= LongestHold) return;
 
             if (!hold.Hearing)
             {
@@ -462,14 +582,38 @@ public sealed class NovaEngine : IDisposable
                 if (peak > Asleep || Duration(hold.Silent) >= LongestWake) woke = hold.Hearing = true;
             }
 
-            hold.Audio.AddRange(samples);
+            // Hands-free can run a long while, and everything is handled at its pause, so none is kept.
+            if (!hold.HandsFree) hold.Audio.AddRange(samples);
             hold.Peak = Math.Max(hold.Peak, peak);
             var silence = Pause(_data.Settings.ThinkingPauses);
             // Queued under the lock, so things are carried out in the order they were said.
-            foreach (var segment in hold.Segmenter.Accept(samples)) Queue(hold, segment, silence);
+            var said = hold.Segmenter.Accept(samples);
+            foreach (var segment in said) Queue(hold, segment, silence);
+
+            // A message gives way as soon as speech starts. One that arrives while the speaker is
+            // already going on is left up long enough to be read first.
+            var speaking = hold.Segmenter.IsSpeaking;
+            talkingAgain = _words && speaking && (!hold.Speaking || Environment.TickCount64 - _wordsSince > ReadingTime);
+            if (talkingAgain) _words = false;
+            hold.Speaking = speaking;
+
+            if (hold.HandsFree)
+            {
+                hold.Quiet = said.Count > 0 || hold.Segmenter.IsSpeaking ? 0 : hold.Quiet + samples.Length;
+                if (!hold.Ending && Duration(hold.Quiet) >= HandsFreeQuiet) hold.Ending = enough = true;
+            }
         }
 
-        if (woke) Notify(Hearing, "", null);
+        if (woke || talkingAgain) Notify(Hearing, "", null);
+        // Not on this thread: stopping the microphone from its own callback can hang.
+        if (enough)
+        {
+            _ = Task.Run(() =>
+            {
+                StopHandsFree();
+                Notify(NoticeKind.Warning, "Hands-free off: nothing heard for a while", 4);
+            });
+        }
     }
 
     private void Process()
@@ -529,6 +673,16 @@ public sealed class NovaEngine : IDisposable
         var hold = job.Hold;
         if (hold.Phase == Phase.Start && CommandMode) hold.Phase = Phase.Commands;
 
+        // Hands-free, there is no letting go to wait for: words are typed at each pause.
+        if (hold.HandsFree && hold.Phase is Phase.Start or Phase.Typing)
+        {
+            var spoken = Transcribe(job.Samples);
+            if (spoken.Length == 0 || VoiceSession.IsOnlyNoise(spoken)) return;
+            if (_session.IsCommandWord(spoken)) SwitchToCommands(hold);
+            else Dictate(spoken, Duration(job.Samples.Length));
+            return;
+        }
+
         switch (hold.Phase)
         {
             case Phase.Start:
@@ -564,14 +718,21 @@ public sealed class NovaEngine : IDisposable
     private void Obey(Hold hold, string heard, Job job)
     {
         hold.Commands++;
-        Handle(_session.Command(heard, job.StartedAt), heard, Duration(job.Samples.Length));
-        if (!CommandMode) hold.Phase = Phase.TypingTheRest;
+        Handle(_session.Command(heard, job.StartedAt, InFront), heard, Duration(job.Samples.Length));
+        // Back to typing: hands-free carries straight on, a held button types the rest at the end.
+        if (!CommandMode) hold.Phase = hold.HandsFree ? Phase.Typing : Phase.TypingTheRest;
     }
 
     // The button was let go.
     private void Finish(Job job)
     {
         var hold = job.Hold;
+        if (hold.HandsFree)
+        {
+            if (_noticeStays) Notify(NoticeKind.Success, "", 0.01);
+            return;
+        }
+
         // A mode switched from the tray while nothing had been understood yet.
         if (hold.Phase == Phase.Start && CommandMode) hold.Phase = Phase.Commands;
 
@@ -619,6 +780,10 @@ public sealed class NovaEngine : IDisposable
                 AnnounceMode();
                 if (outcome.Actions.Count > 0) Run(outcome.Actions, heard, duration, confirmed: false);
                 return;
+            case OutcomeKind.Unclear:
+                Cue(Chime.Heard);
+                Notify(NoticeKind.Warning, outcome.Message, 3.5);
+                return;
             case OutcomeKind.AwaitingText:
                 Cue(Chime.Heard);
                 Notify(NoticeKind.Listening, "", Talking ? null : 4);
@@ -641,6 +806,21 @@ public sealed class NovaEngine : IDisposable
                 return;
         }
     }
+
+    private Front InFront()
+    {
+        var app = _executor.Foreground();
+        return new Front(app.Window, app.DisplayName, app.Kind == AppKind.Browser);
+    }
+
+    /// <summary>
+    /// The user pressed a key or clicked, so "it" may no longer be what was last acted on. Called
+    /// from the keyboard hook, so it must return at once.
+    /// </summary>
+    public void UserActed() => _session.Recent.Forget();
+
+    /// <summary>The click just reported was on Nova's own talk button, and changes nothing.</summary>
+    public void ClickedNova() => _session.Recent.KeepAfterAll();
 
     private void NotUnderstood(string phrase) =>
         Notify(NoticeKind.Warning, $"Didn't understand “{Trim(phrase.TrimEnd('.', '!', '?'))}”", 3.5);
@@ -750,9 +930,14 @@ public sealed class NovaEngine : IDisposable
             Record(HistoryKind.Command, heard, result.Ok ? result.Message : "Failed: " + result.Message);
             Notify(result.Ok ? NoticeKind.Success : NoticeKind.Error, result.Message, result.Ok ? 1.8 : 3.5);
             // If a step fails, later steps would land in the wrong place.
-            if (!result.Ok) return false;
+            if (!result.Ok)
+            {
+                _session.Recent.Forget();
+                return false;
+            }
         }
 
+        _session.Recent.Did(actions, InFront(), launching);
         return true;
     }
 
@@ -824,7 +1009,13 @@ public sealed class NovaEngine : IDisposable
         // With the button up, a question can only be answered by holding it again.
         if (kind == NoticeKind.Question && !Talking) text += " (Hold the button to answer.)";
         _noticeStays = seconds is null;
-        Notified?.Invoke(new Notice(kind, text, seconds is { } s ? TimeSpan.FromSeconds(s) : null) { InCommandMode = CommandMode });
+        _words = text.Length > 0;
+        _wordsSince = Environment.TickCount64;
+        Notified?.Invoke(new Notice(kind, text, seconds is { } s ? TimeSpan.FromSeconds(s) : null)
+        {
+            InCommandMode = CommandMode,
+            HandsFree = HandsFree,
+        });
     }
 
     private void Cue(Chime chime)
@@ -860,6 +1051,7 @@ public sealed class NovaEngine : IDisposable
         SystemEvents.SessionSwitch -= OnSessionSwitch;
         _data.SettingsChanged -= OnSettingsChanged;
         _lull.Dispose();
+        _tap.Dispose();
         _mic.Dispose();
         _jobs.CompleteAdding();
         _worker.Join(TimeSpan.FromSeconds(3));

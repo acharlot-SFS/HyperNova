@@ -24,11 +24,11 @@
                 <StackPanel x:Name="ModePanel" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                     <!-- The switch, and how to throw it by voice. -->
                     <StackPanel VerticalAlignment="Center" Margin="0,0,14,0">
-                        <TextBox Text="Command Mode" Style="{StaticResource BodyText}" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                        <TextBox Text="Nova Mode" Style="{StaticResource BodyText}" FontWeight="SemiBold" HorizontalAlignment="Right" />
                         <TextBox x:Name="ModeHint" Style="{StaticResource HintText}" FontSize="12.5" HorizontalAlignment="Right" />
                     </StackPanel>
                     <CheckBox x:Name="ModeSwitch" Style="{StaticResource Switch}" Click="OnModeClick" VerticalAlignment="Center"
-                              AutomationProperties.Name="Command mode" />
+                              AutomationProperties.Name="Nova Mode" />
                 </StackPanel>
 
                 <StackPanel x:Name="Navigation" Orientation="Horizontal">

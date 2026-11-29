@@ -24,8 +24,8 @@ public sealed class CommandsPage : UserControl, IPage
         var title = Ui.Text("Commands", "PageTitle");
         _panel.Children.Add(title);
         var intro = Ui.Sentence(
-            $"Say these in command mode: hold {AppServices.KeyName(settings.PushToTalkKey)} and say " +
-            $"just “{settings.CommandWord}” to switch. " +
+            $"Say these in Nova Mode: hold {AppServices.KeyName(settings.PushToTalkKey)} and say " +
+            $"just “{Ui.Said(settings.CommandWord)}” to switch. " +
             (anyWording
                 ? "You can also put things your own way."
                 : "Use wording close to this, or add your own under Phrases."), "Hint");
@@ -37,21 +37,21 @@ public sealed class CommandsPage : UserControl, IPage
             Children =
             {
                 Group("Apps and websites",
-                    ("open Chrome", "Opens or switches to an app"),
-                    ("open youtube dot com", "Opens a website"),
-                    ("open Wikipedia and search for black holes", "Opens a search"),
-                    ("new window, new terminal tab", "New windows")),
+                    ("Open Chrome", "Opens or switches to an app"),
+                    ("Open YouTube Dot Com", "Opens a website"),
+                    ("Open Wikipedia And Search For black holes", "Opens a search"),
+                    ("New Window, New Terminal Tab", "New windows")),
                 Group("Web browser",
-                    ("new tab, close tab, reopen tab", ""),
-                    ("next tab, previous tab", ""),
-                    ("go back, go forward, reload", ""),
-                    ("go to the Gmail tab", "Finds an open tab"),
-                    ("search for pizza near me", "Searches in this tab")),
+                    ("New Tab, Close Tab, Reopen Tab", ""),
+                    ("Next Tab, Previous Tab", ""),
+                    ("Go Back, Go Forward, Reload", ""),
+                    ("Go To The Gmail Tab", "Finds an open tab"),
+                    ("Search For pizza near me", "Searches in this tab")),
                 Group("On the screen",
-                    ("click Reply", "Presses a button or link"),
-                    ("open the first result", "Picks from a list"),
-                    ("click in the text box", "Moves the cursor"),
-                    ("scroll down, scroll to the top", "Moves the page")),
+                    ("Click Reply", "Presses a button or link"),
+                    ("Open The First Result", "Picks from a list"),
+                    ("Click In The Text Box", "Moves the cursor"),
+                    ("Scroll Down, Scroll To The Top", "Moves the page")),
             },
         };
 
@@ -60,24 +60,28 @@ public sealed class CommandsPage : UserControl, IPage
             Children =
             {
                 Group("Typing and editing",
-                    ("type see you at three", "Types it, stays in commands"),
-                    ("send it, press enter", "Enter"),
-                    ("new line, new paragraph", "Without sending"),
-                    ("scratch that", "Removes what Nova just typed"),
-                    ("select all, copy, paste, undo, save", ""),
-                    ("delete the last word, delete the line", ""),
-                    ("press control shift t", "Any shortcut")),
+                    ("Type see you at three", "Types it, stays in Nova Mode"),
+                    ("Send It, Press Enter", "Enter"),
+                    ("New Line, New Paragraph", "Without sending"),
+                    ("Scratch That", "Removes what Nova just typed"),
+                    ("Select All, Copy, Paste, Undo, Save", ""),
+                    ("Delete The Last Word, Delete The Line", ""),
+                    ("Press Control Shift T", "Any shortcut")),
+                Group("Following on",
+                    ("Close It", "What you just opened or switched to"),
+                    ("Bring It Back", "The tab you just closed"),
+                    ("Do That Again", "Repeats the last command")),
                 Group("Windows and computer",
-                    ("minimize this, maximize, close this", ""),
-                    ("switch windows, show desktop", ""),
-                    ("quit this, empty trash", "Asks first"),
-                    ("lock screen, dark mode, take a screenshot", "")),
+                    ("Minimize This, Maximize, Close This", ""),
+                    ("Switch Windows, Show Desktop", ""),
+                    ("Quit This, Empty Trash", "Asks first"),
+                    ("Lock Screen, Dark Mode, Take A Screenshot", "")),
                 Group("Sound and music",
-                    ("volume up, volume down, volume 50, mute", ""),
-                    ("next song, previous song, pause the music", "")),
+                    ("Volume Up, Volume Down, Volume 50, Mute", ""),
+                    ("Next Song, Previous Song, Pause The Music", "")),
                 Group("Two at once",
-                    ("new tab and then reload", ""),
-                    ("open Slack and type running late", "")),
+                    ("New Tab And Then Reload", ""),
+                    ("Open Slack And Type running late", "")),
             },
         };
 

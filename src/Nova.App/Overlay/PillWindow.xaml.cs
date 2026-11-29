@@ -53,10 +53,13 @@ public partial class PillWindow : Window
     private Notice? _next; // waiting for the spin to have been seen
     private double _spinSince;
     private bool _leaving;
-    private (NoticeKind, string, bool) _look;
+    private (NoticeKind, string, bool, bool) _look;
     private bool _resting;
     private string _screen = "";
     private readonly DispatcherTimer _pulse = new() { Interval = TimeSpan.FromMilliseconds(250) };
+
+    /// <summary>The X was clicked, to end hands-free listening.</summary>
+    public event Action? CloseClicked;
 
     /// <summary>What stays up when there is no newer message; null if nothing is going on.</summary>
     public Func<Notice?>? Resting { get; set; }
@@ -103,6 +106,12 @@ public partial class PillWindow : Window
             if (!IsVisible) Spin(false);
         };
         SourceInitialized += (_, _) => OverlayNative.MakePassive(this);
+        CloseButton.MouseLeftButtonDown += (_, e) => e.Handled = true;
+        CloseButton.MouseLeftButtonUp += (_, e) =>
+        {
+            e.Handled = true;
+            CloseClicked?.Invoke();
+        };
     }
 
     public void Show(Notice notice)
@@ -309,7 +318,7 @@ public partial class PillWindow : Window
         var working = notice.Kind == NoticeKind.Working;
         Mark.Data = notice.Kind == NoticeKind.Error ? Logo.Warning : working ? Logo.Middle : Logo.Shape;
         var appearing = !IsVisible || _leaving;
-        var look = (notice.Kind, notice.Text, working && notice.InCommandMode);
+        var look = (notice.Kind, notice.Text, working && notice.InCommandMode, notice.HandsFree);
         // Becoming ready is not a change of size, so it is shown at once, without a fade.
         var changed = appearing || look != _look;
         _look = look;
@@ -338,8 +347,11 @@ public partial class PillWindow : Window
             if (!_meter) bar.Height = Dot;
         }
 
-        // Every state is the same height; words only get a little more room at the sides.
-        Pill.Padding = quiet ? new Thickness(10, 4.5, 10, 4.5) : new Thickness(11, 4.5, 13, 4.5);
+        HandsFreeEnd.Visibility = notice.HandsFree ? Visibility.Visible : Visibility.Collapsed;
+
+        // Every state is the same height; words only get a little more room at the sides. The X has
+        // room of its own around it, so less is needed to its right.
+        Pill.Padding = new Thickness(quiet ? 10 : 11, 4.5, notice.HandsFree ? 6 : quiet ? 10 : 13, 4.5);
         MarkBox.Width = MarkBox.Height = 15;
         Animate(_meter && IsVisible);
 
@@ -357,6 +369,9 @@ public partial class PillWindow : Window
             base.Show();
             Reposition();
         }
+
+        // Clicks pass through the pill except while it has a button to be clicked.
+        OverlayNative.Clickable(this, notice.HandsFree);
     }
 
     /// <summary>The colours chosen for typing and for commands.</summary>

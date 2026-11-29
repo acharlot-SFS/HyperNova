@@ -77,6 +77,11 @@ public partial class App : Application
             Resting = () => data.Settings.ShowOverlay ? engine.Resting : null,
             Colours = () => (data.Settings.VoiceColour, data.Settings.CommandColour),
         };
+        _pill.CloseClicked += () =>
+        {
+            engine.ClickedNova(); // that click is no reason to forget what "it" is
+            _ = Task.Run(engine.StopHandsFree);
+        };
         _tray = new TrayIcon(ShowMain, () => engine.SetCommandMode(!engine.CommandMode), Quit);
         void ShowModeInTray() =>
             _tray?.Update(engine.CommandMode, data.Settings.VoiceColour, data.Settings.CommandColour);
@@ -111,6 +116,7 @@ public partial class App : Application
         _hook = new KeyboardHook(() => data.Settings.PushToTalkKey, () => engine.CommandMode);
         _hook.Pressed += engine.HandleHotkey;
         _hook.UserInput += executor.UserTyped;
+        _hook.UserInput += engine.UserActed;
         _services.Hook = _hook;
 
         SystemEvents.UserPreferenceChanged += OnWindowsPreferenceChanged;

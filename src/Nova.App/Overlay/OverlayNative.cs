@@ -35,6 +35,19 @@ internal static class OverlayNative
         if (wanted != style) SetWindowLongPtr(window, GWL_EXSTYLE, wanted);
     }
 
+    /// <summary>
+    /// Lets a passive window be clicked, or lets clicks pass through it again. Either way it never
+    /// takes the keyboard.
+    /// </summary>
+    public static void Clickable(Window window, bool clickable)
+    {
+        var handle = new WindowInteropHelper(window).Handle;
+        if (handle == 0) return;
+        var style = GetWindowLongPtr(handle, GWL_EXSTYLE);
+        var wanted = clickable ? style & ~(nint)WS_EX_TRANSPARENT : style | (nint)WS_EX_TRANSPARENT;
+        if (wanted != style) SetWindowLongPtr(handle, GWL_EXSTYLE, wanted);
+    }
+
     private const int WH_CBT = 5, HCBT_ACTIVATE = 5, HCBT_SETFOCUS = 9;
 
     private delegate nint HookProc(int code, nint wParam, nint lParam);

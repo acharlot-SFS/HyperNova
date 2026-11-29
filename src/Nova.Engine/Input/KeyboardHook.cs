@@ -17,7 +17,7 @@ public sealed class KeyboardHook : IDisposable
     private nint _hook;
 
     /// <summary>Raised off the hook thread; handlers may take their time.</summary>
-    public event Action<HotkeyEvent>? Pressed;
+    public event Action<HotkeyEvent, long>? Pressed;
 
     /// <summary>
     /// A physical key other than Nova's went down, or a mouse button was clicked (which one is
@@ -157,8 +157,6 @@ public sealed class KeyboardHook : IDisposable
 
     private bool Binds(int vk) => Hotkey.Keys(_key()).Contains(vk);
 
-    private bool IsSoloBinding(int vk) => vk == (int)_key();
-
     // True if the key is hidden from other apps.
     private bool Track(int vk, bool down)
     {
@@ -168,7 +166,10 @@ public sealed class KeyboardHook : IDisposable
 
         // Windows drops hooks that are slow, so hand off immediately (and in order).
         if (result.Event != HotkeyEvent.None && !_events.IsAddingCompleted)
-            _events.Add(() => Pressed?.Invoke(result.Event));
+        {
+            var at = Environment.TickCount64;
+            _events.Add(() => Pressed?.Invoke(result.Event, at));
+        }
         return result.Swallow;
     }
 
@@ -219,8 +220,8 @@ public sealed class KeyboardHook : IDisposable
                     var vk = (int)data.vkCode;
                     if (Capturing(vk, down)) return 1;
                     var hidden = Track(vk, down);
-                    // A key that is Nova's alone does not count as the user typing.
-                    if (down && !hidden && !IsSoloBinding(vk)) UserInput?.Invoke();
+                    // Nova's own button, alone or as part of a combination, is not the user typing.
+                    if (down && !hidden && !Binds(vk)) UserInput?.Invoke();
                     if (hidden) return 1;
                 }
             }

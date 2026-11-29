@@ -106,7 +106,8 @@ public partial class MainWindow : Window
                 "Phrases" => new PhrasesPage(_services),
                 "Words" => new WordsPage(_services),
                 "Settings" => new SettingsPage(_services, ShowSetup),
-                _ => new HomePage(_services, ShowSetup, ShowCommands),
+                "Guide" => new GuidePage(_services, () => Navigate("Home"), ShowCommands),
+                _ => new HomePage(_services, ShowSetup, ShowCommands, ShowGuide),
             };
             _pages[name] = page;
         }
@@ -117,12 +118,22 @@ public partial class MainWindow : Window
             PageHost.Content = page;
             Scroller.ScrollToTop();
         }
+
+        // The window may have changed size since this page was last shown.
+        Compose();
     }
 
     /// <summary>Puts something over the whole window, or takes it away again with null.</summary>
     internal void CoverWith(UIElement? cover) => Cover.Content = cover;
 
     public void ShowCommands() => Navigate("Commands");
+
+    // Not one of the tabs, so none of them is left looking chosen.
+    private void ShowGuide()
+    {
+        foreach (var button in Navigation.Children.OfType<RadioButton>()) button.IsChecked = false;
+        Show("Guide");
+    }
 
     /// <summary>Opens one of the groups on the Settings page.</summary>
     internal void ShowSettings(string group)
@@ -187,8 +198,8 @@ public partial class MainWindow : Window
         var command = _services.Engine.CommandMode;
         ModeSwitch.IsChecked = command;
         ModeHint.Text = command
-            ? $"Say “{settings.TypingWord}” to turn off"
-            : $"Say “{settings.CommandWord}” to turn on";
+            ? $"Say “{Ui.Said(settings.TypingWord)}” to turn off"
+            : $"Say “{Ui.Said(settings.CommandWord)}” to turn on";
         var colour = Theme.Mode(command ? settings.CommandColour : settings.VoiceColour);
         LogoShape.Fill = colour;
         // The lines are faint in voice typing, and plainly the other colour in command mode.

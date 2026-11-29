@@ -52,6 +52,9 @@ public enum OutcomeKind
     /// <see cref="Outcome.Actions"/> holds a fallback guess, possibly empty.
     /// </summary>
     NeedsInterpretation,
+
+    /// <summary>"It" or "that again" with nothing to refer to; <see cref="Outcome.Message"/> says so.</summary>
+    Unclear,
 }
 
 public sealed record Outcome(OutcomeKind Kind, IReadOnlyList<VoiceAction> Actions, string Message = "")
@@ -71,6 +74,10 @@ public sealed partial class VoiceSession(Func<SessionOptions> options, TimeProvi
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly Lock _gate = new();
     private volatile bool _commandMode;
+    private readonly FollowUps _recent = new(clock ?? TimeProvider.System);
+
+    /// <summary>What was last acted on, for "close it" and the like.</summary>
+    public FollowUps Recent => _recent;
 
     // A question waiting for "yes" or "no".
     private List<VoiceAction> _pending = [];
@@ -106,6 +113,8 @@ public sealed partial class VoiceSession(Func<SessionOptions> options, TimeProvi
             _pending = [];
             _typeSaid = null;
         }
+
+        _recent.Forget();
     }
 
     /// <summary>Drops any question or sentence still being waited for.</summary>
@@ -116,6 +125,8 @@ public sealed partial class VoiceSession(Func<SessionOptions> options, TimeProvi
             _pending = [];
             _typeSaid = null;
         }
+
+        _recent.Forget();
     }
 
     /// <summary>Asks for a "yes" before <paramref name="actions"/> run.</summary>
@@ -169,7 +180,7 @@ public sealed partial class VoiceSession(Func<SessionOptions> options, TimeProvi
     /// Reads one utterance said in command mode. <paramref name="startedAt"/> is when the speaker
     /// began, so a "yes" said before the question was asked is not taken as its answer.
     /// </summary>
-    public Outcome Command(string transcript, DateTimeOffset? startedAt = null)
+    public Outcome Command(string transcript, DateTimeOffset? startedAt = null, Func<Front>? front = null)
     {
         lock (_gate)
         {
@@ -219,6 +230,20 @@ public sealed partial class VoiceSession(Func<SessionOptions> options, TimeProvi
                     : new Outcome(OutcomeKind.NotUnderstood, [], custom.Phrase);
             }
 
+            if (_recent.Read(normalized, front ?? (static () => new Front(0, "this window"))) is { } followUp)
+            {
+                if (followUp.Actions.Count == 0)
+                    return new Outcome(OutcomeKind.Unclear, [], $"Not sure what “{text.Trim().TrimEnd('.', '!', '?')}” refers to");
+                if (followUp.Question is { } question && o.ConfirmDestructive)
+                {
+                    _pending = [.. followUp.Actions];
+                    _askedAt = _clock.GetUtcNow();
+                    return new Outcome(OutcomeKind.AskToConfirm, followUp.Actions, question + " Say “yes” or “no”.");
+                }
+
+                return Run([.. followUp.Actions], o) with { Phrase = text };
+            }
+
             var type = TypePrefix().Match(text);
             if (type.Success)
             {
@@ -240,6 +265,7 @@ public sealed partial class VoiceSession(Func<SessionOptions> options, TimeProvi
         _commandMode = false;
         _pending = [];
         _typeSaid = null;
+        _recent.Forget();
         return new Outcome(OutcomeKind.BackToTyping, []);
     }
 

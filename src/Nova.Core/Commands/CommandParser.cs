@@ -288,16 +288,16 @@ public static partial class CommandParser
 
         "new tab" or "open a new tab" => new PressKeys(Modifiers.Ctrl, Key.T),
         // "closed tab" is how the recogniser sometimes hears a slowly spoken "close tab".
-        "close tab" or "closed tab" or "close the tab" or "close this tab" => new PressKeys(Modifiers.Ctrl, Key.W),
+        "close tab" or "closed tab" or "close the tab" or "close this tab" or "close that tab" => new PressKeys(Modifiers.Ctrl, Key.W),
         "next tab" => new PressKeys(Modifiers.Ctrl, Key.Tab),
         "previous tab" or "last tab" => new PressKeys(Modifiers.Ctrl | Modifiers.Shift, Key.Tab),
         "reopen tab" or "reopen closed tab" or "reopen the last tab" => new PressKeys(Modifiers.Ctrl | Modifiers.Shift, Key.T),
-        "reload" or "refresh" or "reload the page" or "refresh the page" => new PressKeys(Key.F5),
+        "reload" or "refresh" or "reload the page" or "refresh the page" or "reload it" or "refresh it" => new PressKeys(Key.F5),
 
-        "minimize" or "minimize this" or "minimize window" or "minimize this window" => new ControlWindow(WindowCommand.Minimize),
-        "close this" or "close window" or "close this window" => new ControlWindow(WindowCommand.Close),
+        "minimize" or "minimize this" or "minimize it" or "minimize that" or "minimize window" or "minimize this window" => new ControlWindow(WindowCommand.Minimize),
+        "close this" or "close window" or "close this window" or "close that window" => new ControlWindow(WindowCommand.Close),
         "quit this" or "quit this app" or "quit" => new ControlWindow(WindowCommand.Quit),
-        "maximize" or "maximize this" or "maximize window" => new PressKeys(Modifiers.Win, Key.Up),
+        "maximize" or "maximize this" or "maximize it" or "maximize that" or "maximize window" => new PressKeys(Modifiers.Win, Key.Up),
         "show desktop" or "show the desktop" => new RunSystem(SystemCommand.ShowDesktop),
 
         "volume up" or "turn it up" or "louder" or "turn up the volume" => new Volume(VolumeChange.Up),

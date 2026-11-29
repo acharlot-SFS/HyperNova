@@ -95,9 +95,9 @@ public sealed class SettingsPage : UserControl, IPage
         body.Children.Add(Ui.Line(now, Ui.Button("Change", Capture, "Primary")));
         if (_keyNote.Length > 0) body.Children.Add(Ui.Text(_keyNote, "Hint"));
 
-        Word(body, "Say for commands", "On its own, holding the button", "Command word",
+        Word(body, "Say for Nova Mode", "On its own, holding the button", "Command word",
             () => S.CommandWord, () => S.TypingWord, value => S.CommandWord = value);
-        Word(body, "Say to type again", "Say it on its own", "Typing word",
+        Word(body, "Say for Scribe Mode", "Say it on its own", "Typing word",
             () => S.TypingWord, () => S.CommandWord, value => S.TypingWord = value);
         if (_phraseNote.Length > 0) body.Children.Add(Ui.Text(_phraseNote, "Hint"));
     }
@@ -127,8 +127,8 @@ public sealed class SettingsPage : UserControl, IPage
     private void Marker()
     {
         var body = Ui.Section(_left, "Mode colours");
-        Colour(body, "Voice typing", ["#35C9D6", "#4C8DFF", "#43C78A", "#9D8AFF"], S.VoiceColour, c => S.VoiceColour = c);
-        Colour(body, "Command mode", ["#FF6B61", "#FF5C7A", "#F0434F", "#FF8A3D"], S.CommandColour, c => S.CommandColour = c);
+        Colour(body, "Scribe Mode", ["#35C9D6", "#4C8DFF", "#43C78A", "#9D8AFF"], S.VoiceColour, c => S.VoiceColour = c);
+        Colour(body, "Nova Mode", ["#FF6B61", "#FF5C7A", "#F0434F", "#FF8A3D"], S.CommandColour, c => S.CommandColour = c);
         body.Children.Add(Ui.Text("The first swatch is the default. Or type any colour as #RRGGBB.", "Hint"));
     }
 

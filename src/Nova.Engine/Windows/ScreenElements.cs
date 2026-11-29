@@ -81,8 +81,15 @@ public static class ScreenElements
             }
         }
 
+        result.RemoveAll(IsSystemMenu);
         return result;
     }
+
+    // The menu behind a window's title bar icon is called "System", and was pressed in place of
+    // the thing of that name inside the window.
+    private static bool IsSystemMenu(ScreenElement e) =>
+        e.Type == ControlType.MenuItem && e.Name == "System" &&
+        TreeWalker.RawViewWalker.GetParent(e.Element)?.Current.AutomationId == "SystemMenuBar";
 
     internal static string Plain(string text) =>
         string.Join(' ', new string([.. text.ToLowerInvariant().Select(c => char.IsLetterOrDigit(c) ? c : ' ')])
@@ -104,9 +111,22 @@ public static class ScreenElements
         return 0;
     }
 
+    private static readonly string[] WindowVerbs = ["close", "minimize", "maximize", "restore"];
+
+    /// <summary>
+    /// False for "Close Settings" and the like when "close" was not said: "click settings" must
+    /// never shut the Settings window.
+    /// </summary>
+    public static bool Meant(string label, string spoken)
+    {
+        var first = Plain(label).Split(' ')[0];
+        return !WindowVerbs.Contains(first) || Plain(spoken).Split(' ').Contains(first);
+    }
+
     public static ScreenElement? FindByName(nint window, string spoken)
     {
         return Find(window)
+            .Where(e => Meant(e.Name, spoken))
             .Select(e => (element: e, score: NameScore(e.Name, spoken)))
             .Where(x => x.score > 0)
             .OrderByDescending(x => x.score)
