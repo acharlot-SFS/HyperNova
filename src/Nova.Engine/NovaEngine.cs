@@ -772,7 +772,10 @@ public sealed class NovaEngine : IDisposable
 
         var result = _executor.Insert(text);
         Record(HistoryKind.Dictation, heard, text);
-        Notify(result.Ok ? NoticeKind.Success : NoticeKind.Error, result.Message, result.Message == "Typed" ? 1.2 : 4);
+        // In typing mode the words appearing are confirmation enough; the marker just goes away.
+        // Anything else (copied instead, or failed) still needs saying.
+        if (result.Ok && result.Message == "Typed" && !CommandMode) Notify(NoticeKind.Success, "", 0.01);
+        else Notify(result.Ok ? NoticeKind.Success : NoticeKind.Error, result.Message, result.Message == "Typed" ? 1.2 : 4);
         return result.Ok;
     }
 

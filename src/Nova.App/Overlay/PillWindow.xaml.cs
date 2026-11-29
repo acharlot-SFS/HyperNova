@@ -329,12 +329,16 @@ public partial class PillWindow : Window
         () => (Settings.DefaultVoiceColour, Settings.DefaultCommandColour);
 
     /// <summary>Takes the microphone level; the lines are moved towards it frame by frame.</summary>
-    public void SetLevel(float peak)
+    public void SetLevel(float peak) => _heard = Loudness(peak);
+
+    /// <summary>
+    /// From 0 to 1, by loudness as the ear hears it (decibels): room noise is flat, and ordinary
+    /// speech close to the microphone is full.
+    /// </summary>
+    internal static double Loudness(float peak)
     {
-        // By loudness as the ear hears it (decibels): room noise is flat, and ordinary speech
-        // close to the microphone fills the height.
         const double Quiet = -46, Loud = -18;
-        _heard = Math.Clamp((20 * Math.Log10(Math.Max(peak, 1e-6f)) - Quiet) / (Loud - Quiet), 0, 1);
+        return Math.Clamp((20 * Math.Log10(Math.Max(peak, 1e-6f)) - Quiet) / (Loud - Quiet), 0, 1);
     }
 
     private bool _spinning;

@@ -27,6 +27,14 @@ internal static class OverlayNative
     }
 
     
+    /// <summary>Whether clicking <paramref name="window"/> gives it the keyboard.</summary>
+    public static void TakesKeyboard(nint window, bool takes)
+    {
+        var style = GetWindowLongPtr(window, GWL_EXSTYLE);
+        var wanted = takes ? style & ~(nint)WS_EX_NOACTIVATE : style | (nint)WS_EX_NOACTIVATE;
+        if (wanted != style) SetWindowLongPtr(window, GWL_EXSTYLE, wanted);
+    }
+
     private const int WH_CBT = 5, HCBT_ACTIVATE = 5, HCBT_SETFOCUS = 9;
 
     private delegate nint HookProc(int code, nint wParam, nint lParam);

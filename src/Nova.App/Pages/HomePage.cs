@@ -17,12 +17,31 @@ public sealed class HomePage : UserControl, IPage
     private readonly Border _status = Ui.Card(new StackPanel());
     private readonly Border _how = Ui.Card(new StackPanel());
     private readonly Border _recent = Ui.Card(new StackPanel());
+    private readonly Border _try;
+
+    // The height the page may fill. The recent list scrolls within what is left of it.
+    private const int Kept = 100;
+    private const double ShortestList = 3 * 49, RecentFrame = 66;
+    private double _room;
+
+    private readonly RecentList _list;
+    private string? _listed; // what the list holds, so it is only rebuilt when that changes
+
+    // The logo and its rings swell with the voice.
+    private readonly ScaleTransform _logoSize = new(1, 1), _innerSize = new(1, 1), _outerSize = new(1, 1);
+    private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
+    private double _heard, _swell, _lastFrame;
+    private bool _animating;
     private readonly TextBox _practice = new()
     {
         MinHeight = 62,
         AcceptsReturn = true,
         TextWrapping = TextWrapping.Wrap,
     };
+
+    // The logo doubles as a talk button: held down, it does what the talk key does.
+    private UIElement? _button; // rebuilt with the orb, so not something to hold on to
+    private readonly System.Windows.Threading.DispatcherTimer _held = new() { Interval = TimeSpan.FromMilliseconds(30) };
 
     // Recent entries the user has opened out to read in full.
     private readonly HashSet<Guid> _open = [];
@@ -33,15 +52,95 @@ public sealed class HomePage : UserControl, IPage
         _runSetup = runSetup;
         _showCommands = showCommands;
 
+        _list = new RecentList(Recent) { MaxHeight = ShortestList };
+
         // The practice box is made once, so refreshing the page never wipes what is in it.
         System.Windows.Automation.AutomationProperties.SetName(_practice, "Practice box");
         var (tryCard, tryBody) = Ui.Titled("Try it here");
         tryBody.Children.Add(_practice);
 
-        _status.VerticalAlignment = VerticalAlignment.Top;
-        _status.MinHeight = 603; // level with the column beside it
+        // The orb's card stretches to the height of the column beside it.
+        _status.MinHeight = 560;
+        _try = tryCard;
+        _how.SizeChanged += (_, _) => Fit(_room);
+        _try.SizeChanged += (_, _) => Fit(_room);
         var beside = new StackPanel { Children = { _how, _recent, tryCard } };
+        _list.PreviewMouseWheel += PassWheelOn;
+        Unloaded += (_, _) => Animate(false);
+        _held.Tick += (_, _) =>
+        {
+            if (!Nova.Engine.Windows.Pointer.MainButtonDown) LetGo();
+        };
         Content = Ui.Columns((_status, 340), (beside, 0));
+    }
+
+    /// <summary>Stretches "Recently typed" down to fill <paramref name="room"/>.</summary>
+    public void Fit(double room)
+    {
+        _room = room;
+        if (room <= 0 || _how.ActualHeight <= 0 || _try.ActualHeight <= 0) return;
+
+        // Each card has a margin below it.
+        var spare = room - (_how.ActualHeight + Ui.Gap) - (_try.ActualHeight + Ui.Gap) - Ui.Gap;
+        var height = Math.Max(0, spare);
+        if (Math.Abs(_recent.MinHeight - height) > 0.5) _recent.MinHeight = height;
+        var list = Math.Max(ShortestList, spare - RecentFrame);
+        if (Math.Abs(_list.MaxHeight - list) > 0.5) _list.MaxHeight = list;
+    }
+
+    /// <summary>The microphone level while the button is held, or 0 once it is let go.</summary>
+    public void Hear(float peak)
+    {
+        _heard = peak <= 0 ? 0 : Overlay.PillWindow.Loudness(peak);
+        if (_heard > 0) Animate(true);
+    }
+
+    private void Animate(bool on)
+    {
+        if (on == _animating) return;
+        _animating = on;
+        if (on)
+        {
+            _lastFrame = _clock.Elapsed.TotalSeconds;
+            CompositionTarget.Rendering += OnFrame;
+        }
+        else
+        {
+            CompositionTarget.Rendering -= OnFrame;
+            _swell = _heard = 0;
+            Size(0);
+        }
+    }
+
+    private void OnFrame(object? sender, EventArgs e)
+    {
+        var now = _clock.Elapsed.TotalSeconds;
+        var seconds = Math.Min(0.1, now - _lastFrame);
+        _lastFrame = now;
+
+        // Quick to swell and slower to settle, like the lines in the marker.
+        var time = _heard > _swell ? 0.045 : 0.16;
+        _swell += (_heard - _swell) * (1 - Math.Exp(-seconds / time));
+        Size(_swell);
+        if (_heard <= 0 && _swell < 0.005) Animate(false);
+    }
+
+    private void Size(double swell)
+    {
+        _logoSize.ScaleX = _logoSize.ScaleY = 1 + 0.24 * swell;
+        _innerSize.ScaleX = _innerSize.ScaleY = 1 + 0.12 * swell;
+        _outerSize.ScaleX = _outerSize.ScaleY = 1 + 0.07 * swell;
+    }
+
+    // The list scrolls by itself; at its top or bottom the wheel carries on to the page.
+    private void PassWheelOn(object sender, System.Windows.Input.MouseWheelEventArgs e)
+    {
+        if (!_list.AtEnd(e)) return;
+        e.Handled = true;
+        _recent.RaiseEvent(new System.Windows.Input.MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta)
+        {
+            RoutedEvent = MouseWheelEvent,
+        });
     }
 
     public void Refresh()
@@ -50,6 +149,40 @@ public sealed class HomePage : UserControl, IPage
         UpdateStatus();
         UpdateHow();
         UpdateRecent();
+    }
+
+    /// <summary>
+    /// True when the pointer is on the logo. The window asks this before it takes a click, so
+    /// that pressing the logo leaves the keyboard in the app the words are meant for.
+    /// </summary>
+    public bool PointerOnLogo()
+    {
+        if (_button is null || Window.GetWindow(this) is not { } window || PresentationSource.FromVisual(window) is null)
+            return false;
+        var (x, y) = Nova.Engine.Windows.Pointer.Position;
+        // A hit test, so a logo scrolled out of sight does not count.
+        return ReferenceEquals(window.InputHitTest(window.PointFromScreen(new Point(x, y))), _button);
+    }
+
+    private void Press(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        var engine = _services.Engine;
+        if (engine.Talking) return; // the talk key has it
+
+        // If Nova itself has the keyboard and nowhere to put words, they go in the practice box.
+        if (!engine.CommandMode && Window.GetWindow(this) is { IsActive: true } &&
+            System.Windows.Input.Keyboard.FocusedElement is not TextBox { IsReadOnly: false })
+            _practice.Focus();
+
+        engine.StartTalking();
+        if (engine.Talking) _held.Start();
+    }
+
+    private void LetGo()
+    {
+        _held.Stop();
+        _services.Engine.StopTalking();
     }
 
     private void UpdateStatus()
@@ -61,7 +194,10 @@ public sealed class HomePage : UserControl, IPage
         var broken = !engine.Loading && (!engine.Ready || engine.Problem is not null);
 
         var panel = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        panel.Children.Add(Orbit(broken ? (Brush)FindResource("Bad") : mine));
+        var orbit = Orbit(broken ? (Brush)FindResource("Bad") : mine);
+        _button = null;
+        if (!engine.Loading && !broken) orbit.Children.Add(_button = TalkButton());
+        panel.Children.Add(orbit);
 
         var title = engine.Loading ? "Getting ready…"
             : !engine.Ready ? engine.Problem ?? "Speech model not loaded"
@@ -93,35 +229,62 @@ public sealed class HomePage : UserControl, IPage
             how.Children.Add(Keycap(AppServices.KeyName(settings.PushToTalkKey)));
             how.Children.Add(Word(command ? "and say what to do" : "and talk"));
             panel.Children.Add(how);
-
+            panel.Children.Add(Centred("or click and hold the logo", "Hint", new Thickness(0, 8, 0, 0)));
         }
 
         _status.Child = panel;
     }
 
-    // The logo as the status light, with two rings around it.
-    private static Grid Orbit(Brush colour)
+    // An unseen disc over the logo, inside the inner ring, that takes the press.
+    private Ellipse TalkButton()
     {
-        static Ellipse Ring(double size, Brush colour, double opacity) => new()
+        var disc = new Ellipse
+        {
+            Width = 180,
+            Height = 180,
+            Fill = Brushes.Transparent,
+            Cursor = System.Windows.Input.Cursors.Hand,
+            ToolTip = "Click and hold to talk",
+        };
+        System.Windows.Automation.AutomationProperties.SetName(disc, "Hold to talk");
+        // The tip would only be in the way once talking has started.
+        System.Windows.Controls.ToolTipService.SetInitialShowDelay(disc, 800);
+        disc.MouseLeftButtonDown += Press;
+        return disc;
+    }
+
+    // The logo as the status light, with two rings around it.
+    private Grid Orbit(Brush colour)
+    {
+        static Ellipse Ring(double size, Brush colour, double opacity, ScaleTransform swell) => new()
         {
             Width = size,
             Height = size,
             Stroke = colour,
             StrokeThickness = 1.5,
             Opacity = opacity,
+            RenderTransformOrigin = new Point(0.5, 0.5),
+            RenderTransform = swell,
         };
 
         var logo = new System.Windows.Shapes.Path { Data = Logo.Shape, Fill = colour };
         var drawing = new Canvas { Width = 48, Height = 48, Children = { logo } };
         return new Grid
         {
-            Width = 236,
-            Height = 236,
+            Width = 252,
+            Height = 252,
             Children =
             {
-                Ring(234, colour, 0.2),
-                Ring(180, colour, 0.42),
-                new Viewbox { Width = 116, Height = 116, Child = drawing },
+                Ring(234, colour, 0.2, _outerSize),
+                Ring(180, colour, 0.42, _innerSize),
+                new Viewbox
+                {
+                    Width = 116,
+                    Height = 116,
+                    Child = drawing,
+                    RenderTransformOrigin = new Point(0.5, 0.5),
+                    RenderTransform = _logoSize,
+                },
             },
         };
     }
@@ -264,12 +427,16 @@ public sealed class HomePage : UserControl, IPage
 
     private void UpdateRecent()
     {
+        var entries = _services.Data.History.Search().Where(e => e.Kind == HistoryKind.Dictation).Take(Kept).ToList();
+        var holds = $"{_services.Settings.SaveHistory}|{string.Join(',', entries.Select(e => e.Id))}";
+        if (holds == _listed) return;
+        _listed = holds;
+
         var body = new StackPanel();
         var heading = Ui.Text("Recently typed", "Heading");
         heading.Margin = new Thickness(0, 0, 0, 8);
         body.Children.Add(heading);
 
-        var entries = _services.Data.History.Search().Where(e => e.Kind == HistoryKind.Dictation).Take(3).ToList();
         if (entries.Count == 0)
         {
             body.Children.Add(Ui.Text(_services.Settings.SaveHistory
@@ -277,7 +444,10 @@ public sealed class HomePage : UserControl, IPage
                 : "History is switched off.", "Hint"));
         }
 
-        foreach (var entry in entries) body.Children.Add(Recent(entry));
+        // The list is reused, so it has to leave the panel it was last in.
+        (_list.Parent as Panel)?.Children.Remove(_list);
+        _list.Show(entries);
+        body.Children.Add(_list);
 
         _recent.Child = body;
     }

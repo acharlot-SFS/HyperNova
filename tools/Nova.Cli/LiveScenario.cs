@@ -174,6 +174,8 @@ internal static class LiveScenario
             LetGo();
             Check("letting go closes it at once", !mic.IsOpen);
             Check("the words are cleaned and typed", Eventually(() => Logged("TYPE  Hey Sam, the demo is Friday at 5 PM.")), Log());
+            Thread.Sleep(300);
+            Check("with no “Typed” message after them", !Noticed("Typed") && engine.Resting is null, Log());
 
             Fresh();
             Press();

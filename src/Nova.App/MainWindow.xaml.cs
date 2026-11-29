@@ -1,6 +1,9 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Shapes;
+using Nova.App.Overlay;
 using Nova.App.Pages;
 
 namespace Nova.App;
@@ -11,6 +14,9 @@ public partial class MainWindow : Window
     private readonly Dictionary<string, UserControl> _pages = [];
     private bool _setup;
 
+    // The rings behind the page: how wide each is against the window, and how strong.
+    private static readonly (double Size, double Strength)[] Rings = [(0.56, 0.2), (0.78, 0.13), (1.04, 0.08)];
+
     /// <summary>Set when the app is really exiting; otherwise closing only hides the window.</summary>
     public bool Quitting { get; set; }
 
@@ -20,8 +26,17 @@ public partial class MainWindow : Window
     {
         _services = services;
         InitializeComponent();
-        SourceInitialized += (_, _) => Theme.ApplyTitleBar(this);
+        foreach (var (_, strength) in Rings)
+            Backdrop.Children.Add(new Ellipse { StrokeThickness = 1.5, Opacity = strength });
+        Stage.SizeChanged += (_, _) => Compose();
+        PageHost.SizeChanged += (_, _) => Compose();
+        SourceInitialized += (_, _) =>
+        {
+            Theme.ApplyTitleBar(this);
+            ((HwndSource)PresentationSource.FromVisual(this)).AddHook(OnWindowMessage);
+        };
         services.Engine.StateChanged += OnEngineChanged;
+        services.Engine.Level += OnLevel;
         services.Data.History.Changed += OnDataChanged;
         Theme.Changed += OnThemeChanged;
         Closed += (_, _) => Theme.Changed -= OnThemeChanged;
@@ -31,6 +46,22 @@ public partial class MainWindow : Window
         else
             Navigate("Home");
         UpdateStatus();
+    }
+
+    // Clicking a window normally gives it the keyboard. A press on the logo must not, or the
+    // words would have nowhere to go. Refusing at the moment of the click is too late when another
+    // program has the keyboard, so the window is marked while the pointer is over the logo.
+    private nint OnWindowMessage(nint window, int message, nint wParam, nint lParam, ref bool handled)
+    {
+        const int WM_NCHITTEST = 0x0084, WM_MOUSEACTIVATE = 0x0021, MA_NOACTIVATE = 3;
+        if (message is not (WM_NCHITTEST or WM_MOUSEACTIVATE)) return 0;
+
+        // Windows asks where the pointer is before every move and click, so this keeps up.
+        var onLogo = PageHost.Content is HomePage home && home.PointerOnLogo();
+        OverlayNative.TakesKeyboard(window, !onLogo);
+        if (message != WM_MOUSEACTIVATE || !onLogo) return 0;
+        handled = true;
+        return MA_NOACTIVATE;
     }
 
     public void ShowSetup()
@@ -103,9 +134,16 @@ public partial class MainWindow : Window
         UpdateStatus();
     }
 
+    private void OnLevel(float peak) => Dispatcher.BeginInvoke(() =>
+    {
+        // Only a held button: the microphone test in setup has its own meter.
+        if (IsVisible && _services.Engine.Talking && PageHost.Content is HomePage home) home.Hear(peak);
+    });
+
     private void OnEngineChanged() => Dispatcher.BeginInvoke(() =>
     {
         UpdateStatus();
+        if (!_services.Engine.Talking && PageHost.Content is HomePage resting) resting.Hear(0);
         if (PageHost.Content is HomePage home) home.Refresh();
     });
 
@@ -121,6 +159,25 @@ public partial class MainWindow : Window
         if (PageHost.Content is HomePage home) home.Refresh();
     }
 
+    // Text and controls stay the size they are; a bigger window makes the panels wider and
+    // longer. The rings are always behind the page.
+    private void Compose()
+    {
+        var (width, height) = (Stage.ActualWidth, Stage.ActualHeight);
+        if (width <= 0 || height <= 0) return;
+
+        // Home takes the height there is, below its top margin.
+        if (PageHost.Content is HomePage home) home.Fit(height - PageHost.Margin.Top);
+
+        for (var i = 0; i < Rings.Length; i++)
+        {
+            var ring = (Ellipse)Backdrop.Children[i];
+            ring.Width = ring.Height = width * Rings[i].Size;
+            Canvas.SetLeft(ring, (width - ring.Width) / 2);
+            Canvas.SetTop(ring, (height - ring.Height) / 2);
+        }
+    }
+
     public void UpdateStatus()
     {
         var settings = _services.Settings;
@@ -129,7 +186,15 @@ public partial class MainWindow : Window
         ModeHint.Text = command
             ? $"Say “{settings.TypingWord}” to turn off"
             : $"Say “{settings.CommandWord}” to turn on";
-        LogoShape.Fill = Theme.Mode(command ? settings.CommandColour : settings.VoiceColour);
+        var colour = Theme.Mode(command ? settings.CommandColour : settings.VoiceColour);
+        LogoShape.Fill = colour;
+        // The lines are faint in voice typing, and plainly the other colour in command mode.
+        for (var i = 0; i < Rings.Length; i++)
+        {
+            var ring = (Ellipse)Backdrop.Children[i];
+            ring.Stroke = colour;
+            ring.Opacity = Rings[i].Strength * (command ? 2.8 : 1);
+        }
     }
 
     protected override void OnClosing(CancelEventArgs e)

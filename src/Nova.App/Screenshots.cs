@@ -53,6 +53,27 @@ internal static class Screenshots
                     Save(window, width, height, Path.Combine(folder, $"{theme}-settings-{group}.png".ToLowerInvariant()));
                 }
 
+                foreach (var page in new[] { "Home", "Settings" })
+                {
+                    window.Navigate(page);
+                    // Twice: the first pass learns the size, the second draws what that leads to.
+                    for (var pass = 0; pass < 2; pass++)
+                        Save(window, 1904, 975, Path.Combine(folder, $"{theme}-large-{page}.png".ToLowerInvariant()));
+                }
+
+                // A middling window (a maximised laptop screen) and the smallest allowed.
+                window.Navigate("Home");
+                foreach (var (name, w, h) in new[] { ("medium", 1536.0, 881.0), ("small", 964.0, 581.0) })
+                    for (var pass = 0; pass < 2; pass++)
+                        Save(window, w, h, Path.Combine(folder, $"{theme}-{name}-home.png".ToLowerInvariant()));
+
+                window.Navigate("Home");
+                engine.SetCommandMode(true);
+                System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                for (var pass = 0; pass < 2; pass++)
+                    Save(window, 1536, 881, Path.Combine(folder, $"{theme}-command.png".ToLowerInvariant()));
+                engine.SetCommandMode(false);
+
                 window.ShowSetup();
                 Save(window, 1124, 741, Path.Combine(folder, $"{theme}-setup.png".ToLowerInvariant()));
                 window.Close();
@@ -94,6 +115,8 @@ internal static class Screenshots
     {
         var now = DateTimeOffset.Now;
         data.History.Add(new HistoryEntry { At = now.AddMinutes(-42), Text = "Hey Sam, the demo is Friday at 5 PM.", App = "Slack" });
+        for (var i = 1; i <= 40; i++)
+            data.History.Add(new HistoryEntry { At = now.AddMinutes(-42 - i), Text = $"Earlier note number {i} about the project plan.", App = "Slack" });
         data.History.Add(new HistoryEntry { At = now.AddMinutes(-8), Text = "Three things I need:\n1. The logo files\n2. The brand colors\n3. The homepage copy", App = "Outlook" });
         data.History.Add(new HistoryEntry { At = now.AddMinutes(-2), Text = "We need a way to see the full line of what was recently typed when it is too long for the space it has been given.", App = "Terminal" });
 

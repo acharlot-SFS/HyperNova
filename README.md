@@ -42,6 +42,10 @@ to practise in. **Nothing else is ever downloaded unless you press Download for 
 The microphone is open only while the button is held. Pressing some other key while holding it
 cancels.
 
+You can also **click and hold the logo** on the Home page. It does what the button does, in
+whichever mode is set, and leaves the keyboard in the app you were using, so the words go there.
+If Nova itself was the app in front, dictated words go into the “Try it here” box.
+
 **A switch word only counts when it is said by itself**, followed by a pause or by letting go.
 “Nova, open Chrome” said in one breath is typed like any other sentence, and “okay, scribe” does
 not switch back.
@@ -101,8 +105,8 @@ Both mode colours can be changed. The marker never takes the keyboard from the a
 
 ## The window
 
-- **Home:** what Nova is doing, how to use it, your last three dictations (Copy, and Show more
-  for long ones) and a practice box.
+- **Home:** what Nova is doing, how to use it, your last 100 dictations in a scrolling list (Copy, and
+  Show more for long ones), the logo pulsing as you talk and a practice box.
 - **Commands:** everything you can say in command mode, grouped.
 - **Phrases:** your own words for command mode, to open an app or website, press keys, type some
   text or run a built-in command. They come before the built-in ones.

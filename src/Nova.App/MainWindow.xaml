@@ -6,10 +6,10 @@
         Background="{DynamicResource Bg}" Foreground="{DynamicResource Text}"
         FontFamily="Segoe UI Variable Text, Segoe UI" UseLayoutRounding="True"
         WindowStartupLocation="CenterScreen">
-    <DockPanel>
-        <Border DockPanel.Dock="Top" Height="68" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}"
+    <DockPanel x:Name="Root">
+        <Border x:Name="Header" DockPanel.Dock="Top" Height="68" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}"
                 BorderThickness="0,0,0,1">
-            <DockPanel Margin="24,0">
+            <DockPanel x:Name="HeaderRow" Margin="24,0">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,36,0">
                     <Viewbox Width="28" Height="28">
                         <Canvas Width="48" Height="48">
@@ -40,8 +40,13 @@
             </DockPanel>
         </Border>
 
-        <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" Focusable="False">
-            <ContentControl x:Name="PageHost" Margin="24,20,24,0" MaxWidth="1180" HorizontalAlignment="Stretch" Focusable="False" />
-        </ScrollViewer>
+        <Grid x:Name="Stage" ClipToBounds="True">
+            <!-- Large faint orbit rings behind the page. -->
+            <Canvas x:Name="Backdrop" IsHitTestVisible="False" />
+            <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" Focusable="False">
+                <ContentControl x:Name="PageHost" Margin="24,20,24,0" MaxWidth="1560" HorizontalAlignment="Stretch"
+                                VerticalAlignment="Top" Focusable="False" />
+            </ScrollViewer>
+        </Grid>
     </DockPanel>
 </Window>
