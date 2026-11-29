@@ -75,7 +75,7 @@ public sealed class SetupPage : UserControl
             var progress = new Progress<DownloadProgress>(p =>
             {
                 bar.Value = p.Received * 100.0 / Math.Max(1, p.Total);
-                status.Text = $"{p.Stage} {p.Title}" + (p.Stage == "Downloading" ? $"  ({p.Received / 1_048_576} of {p.Total / 1_048_576} MB)" : "…");
+                status.Text = $"{p.Title}: {Ui.Downloading(p)}";
             });
             try
             {

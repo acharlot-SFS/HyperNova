@@ -148,8 +148,8 @@ numbers with a real voice in a real room. Memory is for the speech recognizer on
 
 | | Standard | Medium | Light |
 | --- | --- | --- | --- |
-| Memory, just loaded | 690 MB | 260 MB | 180 MB |
-| Memory after long dictation | 1,240 MB | 640 MB | 470 MB |
+| RAM, just loaded | 690 MB | 260 MB | 180 MB |
+| RAM after long dictation | 1,240 MB | 640 MB | 470 MB |
 | Words wrong, clean | 0.3% | 1.0% | 1.2% |
 | Words wrong, some noise | 0.2% | 2.9% | 1.2% |
 | Words wrong, loud noise | 2.2% | 3.9% | 6.4% |
@@ -161,9 +161,9 @@ numbers with a real voice in a real room. Memory is for the speech recognizer on
   In one spoken check it misheard “new tab”.
 - The 25-language model has not been measured. Commands and cleanup rules are English only.
 
-**Memory.** The recognizer's working memory grows with long dictation. Recordings over 15 seconds
+**RAM.** The recognizer's working memory grows with long dictation. Recordings over 15 seconds
 are transcribed in pieces, cut at pauses, and after 30 quiet seconds Nova reloads the model to
-give the memory back (about a second and a half; a press made meanwhile is still recorded). With
+give the RAM back (about a second and a half; a press made meanwhile is still recorded). With
 the standard model the whole app runs at about 1 GB, sometimes more. **Settings → Models** shows an
 estimate for whichever models you have chosen.
 
@@ -171,9 +171,10 @@ estimate for whichever models you have chosen.
 
 With a language model, you don't need the exact command in command mode: “it's way too loud in
 here” turns the volume down. It runs inside Nova on the CPU, with no server and no network call.
-Download one under **Settings → Models**; pressing **Use** turns the feature on.
+Download one under **Settings → Models**; pressing **Use** turns the feature on. The bin
+beside any model you are not using uninstalls it, deleting its files.
 
-| Model | Download | Memory | Licence |
+| Model | Download | RAM | Licence |
 | --- | --- | --- | --- |
 | Qwen2.5 1.5B (light) | 1.1 GB | adds about 1.2 GB | Apache 2.0 |
 | Qwen3.5 4B (medium) | 2.7 GB | adds about 2.9 GB | Apache 2.0 |

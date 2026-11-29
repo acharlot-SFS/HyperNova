@@ -80,6 +80,7 @@ public sealed class SettingsPage : UserControl, IPage
     private bool _binding; // waiting for the new button
     private string _keyNote = "";
     private string _phraseNote = "";
+    private string _removeNote = "";
 
     private void Button()
     {
@@ -297,7 +298,7 @@ public sealed class SettingsPage : UserControl, IPage
     // In everyday words: the sizes are added up in the card on memory use.
     private static string About(ModelPack pack) =>
         pack == ModelPack.Canary
-            ? "A middle ground. May invent words if it’s noisy."
+            ? "A middle ground. May invent words in noise."
         : pack == ModelPack.ParakeetSmall
             ? "Quickest and lightest, with more mistakes."
         : pack == ModelPack.ParakeetMultilingual
@@ -343,6 +344,8 @@ public sealed class SettingsPage : UserControl, IPage
             body.Children.Add(warning);
         }
 
+        if (_removeNote.Length > 0) body.Children.Add(Ui.Text(_removeNote, "Hint"));
+
         var speech = ModelPack.ChosenRecognizer(S.SpeechModel);
         _right.Children.Add(MemoryUse.Card(speech, SpeechName(speech), current,
             current is null ? null : LanguageName(current)));
@@ -355,7 +358,7 @@ public sealed class SettingsPage : UserControl, IPage
 
     // What choosing a language model costs.
     private static string Cost(ModelPack pack) =>
-        pack == ModelPack.ReasonerLarge ? "The most accurate. Asks the most of your computer."
+        pack == ModelPack.ReasonerLarge ? "The most accurate, and the heaviest."
         : pack == ModelPack.ReasonerMedium ? "More accurate, especially on screen. Slower."
         : "Quickest. Weaker at finding things on screen.";
 
@@ -365,12 +368,82 @@ public sealed class SettingsPage : UserControl, IPage
         if (!ModelManager.IsInstalled(pack))
             return DownloadRow(pack, name, about);
 
-        if (!inUse) return Ui.Row(name, about, Ui.Button("Use", use));
+        if (!inUse) return Ui.Row(name, about, UseOrRemove(pack, use));
         var mark = Ui.Text("In use");
         mark.FontWeight = FontWeights.SemiBold;
         mark.VerticalAlignment = VerticalAlignment.Center;
         mark.SetResourceReference(TextBlock.ForegroundProperty, "Accent");
         return Ui.Row(name, about, mark);
+    }
+
+    // A model that is here but not in use can be used, or removed. Removing asks first.
+    private FrameworkElement UseOrRemove(ModelPack pack, Action use)
+    {
+        var place = new ContentControl { Focusable = false, VerticalAlignment = VerticalAlignment.Center };
+
+        static StackPanel Across(params UIElement[] items)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            foreach (var item in items) row.Children.Add(item);
+            return row;
+        }
+
+        void Offer()
+        {
+            // A bin rather than the word, so the description beside it keeps its room.
+            var bin = new System.Windows.Shapes.Path
+            {
+                Data = System.Windows.Media.Geometry.Parse("M1,3.5 H13 M5,3.5 V1.5 H9 V3.5 M2.8,3.5 L3.7,14.5 H10.3 L11.2,3.5 M5.7,6.2 V11.8 M8.3,6.2 V11.8"),
+                Width = 14,
+                Height = 16,
+                StrokeThickness = 1.3,
+                StrokeStartLineCap = System.Windows.Media.PenLineCap.Round,
+                StrokeEndLineCap = System.Windows.Media.PenLineCap.Round,
+                StrokeLineJoin = System.Windows.Media.PenLineJoin.Round,
+            };
+            bin.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "Muted");
+            var remove = Ui.Button("", Ask, "Link");
+            remove.Content = bin;
+            remove.ToolTip = "Uninstall";
+            remove.Padding = new Thickness(7);
+            remove.Margin = new Thickness(0, 0, 4, 0);
+            System.Windows.Automation.AutomationProperties.SetName(remove, "Uninstall " + pack.Title);
+            place.Content = Across(remove, Ui.Button("Use", use));
+        }
+
+        void Ask()
+        {
+            var keep = Ui.Button("Keep", Offer, "Link");
+            keep.Margin = new Thickness(0, 0, 4, 0);
+            var sure = Ui.Button("Delete files", () => Remove(), "Primary");
+            sure.ToolTip = $"Frees {Ui.FileSize(pack.Bytes)}. You can download it again later.";
+            place.Content = Across(keep, sure);
+        }
+
+        async void Remove()
+        {
+            place.IsEnabled = false;
+            try
+            {
+                // A language model that was used earlier may still be loaded, which holds its file.
+                var language = ModelPack.Reasoners.Contains(pack);
+                await Task.Run(() =>
+                {
+                    if (language) _services.Reasoner.Unload();
+                    ModelManager.Uninstall(pack);
+                });
+                _removeNote = "";
+            }
+            catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                _removeNote = $"{pack.Title} could not be removed: {e.Message}";
+            }
+
+            Refresh();
+        }
+
+        Offer();
+        return place;
     }
 
     private UIElement DownloadRow(ModelPack pack, string title, string about)
@@ -381,7 +454,7 @@ public sealed class SettingsPage : UserControl, IPage
             return running;
         }
 
-        var size = pack.Bytes >= 1_000_000_000 ? $"{pack.Bytes / 1_073_741_824.0:0.0} GB" : $"{pack.Bytes / 1_048_576.0:0} MB";
+        var size = Ui.FileSize(pack.Bytes);
         var bar = new ProgressBar { Maximum = 100, Visibility = Visibility.Collapsed, Margin = new Thickness(0, 6, 0, 0) };
         var status = Ui.Text($"{about} Downloads from {pack.Source}.", "Hint");
         var button = Ui.Button("Download", () => { });
@@ -394,7 +467,7 @@ public sealed class SettingsPage : UserControl, IPage
             var progress = new Progress<DownloadProgress>(p =>
             {
                 bar.Value = p.Received * 100.0 / Math.Max(1, p.Total);
-                status.Text = $"{p.Stage}…";
+                status.Text = Ui.Downloading(p);
             });
             _downloads[pack.Id] = row!;
             var finished = false;

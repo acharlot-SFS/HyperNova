@@ -120,6 +120,19 @@ public static class ModelManager
 
     public static bool IsInstalled(ModelPack pack) => pack.Files.All(f => File.Exists(Path.Combine(FolderOf(pack), f)));
 
+    /// <summary>Deletes a model's files, and any part-finished download of it.</summary>
+    public static void Uninstall(ModelPack pack)
+    {
+        // Only ever a folder of its own, directly inside the models folder.
+        var folder = Path.GetFullPath(FolderOf(pack));
+        var models = Path.TrimEndingDirectorySeparator(Path.GetFullPath(AppPaths.Models));
+        if (!string.Equals(Path.GetDirectoryName(folder), models, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException($"{pack.Title} is not somewhere it can safely be removed from.");
+
+        if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+        File.Delete(Path.Combine(AppPaths.Models, pack.Id + ".download"));
+    }
+
     /// <summary>Downloads, verifies and unpacks a model. Safe to call again after a failure.</summary>
     public static async Task InstallAsync(ModelPack pack, IProgress<DownloadProgress>? progress = null, CancellationToken ct = default)
     {

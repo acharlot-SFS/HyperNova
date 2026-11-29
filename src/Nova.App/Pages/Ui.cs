@@ -17,6 +17,16 @@ internal static class Ui
         return box;
     }
 
+    /// <summary>A file size as people say it.</summary>
+    public static string FileSize(long bytes) =>
+        bytes >= 1_000_000_000 ? $"{bytes / 1_073_741_824.0:0.0} GB" : $"{bytes / 1_048_576.0:0} MB";
+
+    /// <summary>Where a download has got to.</summary>
+    public static string Downloading(Nova.Engine.Speech.DownloadProgress progress) =>
+        progress.Stage == "Downloading"
+            ? $"{FileSize(progress.Received)} of {FileSize(progress.Total)} downloaded"
+            : $"{progress.Stage}\u2026";
+
     /// <summary>
     /// Like <see cref="Text"/>, for a sentence that may name the Windows key: that is drawn as a
     /// small icon, which a text box cannot hold, so such a sentence goes in a rich text box.

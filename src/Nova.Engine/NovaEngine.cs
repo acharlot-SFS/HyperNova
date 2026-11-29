@@ -37,6 +37,7 @@ public sealed class NovaEngine : IDisposable
 {
     private static readonly TimeSpan LongestHold = TimeSpan.FromMinutes(6);
     private static readonly TimeSpan LongestWake = TimeSpan.FromSeconds(1);
+    private const float Asleep = 2.5f / 32768; // two steps of a 16-bit recording, and a little over
 
     // How long nothing must have been said before the speech model is loaded afresh to free memory.
     private static readonly TimeSpan Lull = TimeSpan.FromSeconds(30);
@@ -454,10 +455,11 @@ public sealed class NovaEngine : IDisposable
 
             if (!hold.Hearing)
             {
-                // Some microphones send nothing but zeros while they wake. A real one always has a
-                // little noise, though one that gates it out is taken to be awake after a second.
+                // A microphone that is still waking sends zeros, or as good as. An awake one in a quiet
+                // room is several times louder than that; one that gates the room out altogether is
+                // taken to be awake after a second.
                 hold.Silent += samples.Length;
-                if (peak > 0 || Duration(hold.Silent) >= LongestWake) woke = hold.Hearing = true;
+                if (peak > Asleep || Duration(hold.Silent) >= LongestWake) woke = hold.Hearing = true;
             }
 
             hold.Audio.AddRange(samples);

@@ -64,7 +64,8 @@ public partial class App : Application
         var reasoner = new LocalReasoner(() =>
         {
             var chosen = ModelPack.ReasonerById(data.Settings.LanguageModel);
-            return ModelManager.IsInstalled(chosen) ? chosen : ModelPack.Reasoner;
+            return ModelManager.IsInstalled(chosen) ? chosen
+                : ModelPack.Reasoners.FirstOrDefault(ModelManager.IsInstalled) ?? ModelPack.Reasoner;
         });
         var executor = new ActionExecutor(catalog, () => data.Settings.ConfirmDestructive,
             () => data.Settings.EverydayLanguage && reasoner.Available ? reasoner : null);

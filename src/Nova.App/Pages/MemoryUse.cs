@@ -29,7 +29,7 @@ internal static class MemoryUse
     public static Border Card(ModelPack speech, string speechName, ModelPack? language, string? languageName)
     {
         var total = Speech(speech) + (language is null ? 0 : Language(language));
-        var (card, body) = Ui.Titled("Estimated memory use");
+        var (card, body) = Ui.Titled("Estimated RAM use");
 
         var installed = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 1_073_741_824.0;
         body.Children.Add(Ui.Text($"About {Size(total)}", "PageTitle"));
