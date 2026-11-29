@@ -224,7 +224,8 @@ public sealed class HomePage : UserControl, IPage
         }
         else
         {
-            var how = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center };
+            // One line if it fits, and otherwise three, so it never breaks in an odd place.
+            var how = new OneLineOrStacked { HorizontalAlignment = HorizontalAlignment.Center };
             how.Children.Add(Word("Hold"));
             how.Children.Add(Keycap(AppServices.KeyName(settings.PushToTalkKey)));
             how.Children.Add(Word(command ? "and say what to do" : "and talk"));
@@ -298,25 +299,71 @@ public sealed class HomePage : UserControl, IPage
         return block;
     }
 
+    private static FrameworkElement Plain(string key)
+    {
+        var name = Ui.Text(key);
+        name.FontWeight = FontWeights.SemiBold;
+        name.TextAlignment = TextAlignment.Center;
+        name.TextWrapping = TextWrapping.Wrap; // a four-key combination can be wider than the card
+        return name;
+    }
+
+    // A text box cannot hold a drawing, so a name with the Windows key in it is a text block.
+    private static FrameworkElement WithWindowsIcon(string key)
+    {
+        var name = new TextBlock
+        {
+            FontSize = 15, // as on the other keys
+            FontWeight = FontWeights.SemiBold,
+            TextAlignment = TextAlignment.Center,
+            TextWrapping = TextWrapping.Wrap,
+        };
+        name.SetResourceReference(TextBlock.ForegroundProperty, "Text");
+        System.Windows.Automation.AutomationProperties.SetName(name, key.Replace(AppServices.WindowsKey, "Windows"));
+
+        var parts = key.Split(AppServices.WindowsKey);
+        for (var i = 0; i < parts.Length; i++)
+        {
+            if (i > 0)
+            {
+                // Four panes, the shape on the key itself.
+                var icon = new System.Windows.Shapes.Path
+                {
+                    Data = Geometry.Parse("M0,0H6V6H0Z M7,0H13V6H7Z M0,7H6V13H0Z M7,7H13V13H7Z"),
+                    Width = 13,
+                    Height = 13,
+                };
+                icon.SetResourceReference(Shape.FillProperty, "Text");
+                name.Inlines.Add(new System.Windows.Documents.InlineUIContainer(icon)
+                {
+                    BaselineAlignment = BaselineAlignment.Center,
+                });
+            }
+
+            name.Inlines.Add(new System.Windows.Documents.Run(parts[i]));
+        }
+
+        return name;
+    }
+
     private static TextBox Word(string text)
     {
-        var word = Ui.Text(text);
-        word.Margin = new Thickness(4, 0, 4, 0);
+        var word = Centred(text, "Body", new Thickness(4, 0, 4, 0));
         word.VerticalAlignment = VerticalAlignment.Center;
         return word;
     }
 
     private static Border Keycap(string key)
     {
-        var name = Ui.Text(key);
-        name.FontWeight = FontWeights.SemiBold;
+        var name = key.Contains(AppServices.WindowsKey) ? WithWindowsIcon(key) : Plain(key);
         var cap = new Border
         {
             Child = name,
             BorderThickness = new Thickness(1.5, 1.5, 1.5, 3),
             CornerRadius = new CornerRadius(7),
             Padding = new Thickness(9, 2, 9, 3),
-            Margin = new Thickness(2),
+            Margin = new Thickness(2, 4, 2, 4),
+            HorizontalAlignment = HorizontalAlignment.Center,
         };
         cap.SetResourceReference(Border.BorderBrushProperty, "Line");
         return cap;
@@ -325,7 +372,7 @@ public sealed class HomePage : UserControl, IPage
     private void UpdateHow()
     {
         var settings = _services.Settings;
-        var key = AppServices.KeyName(settings.PushToTalkKey);
+        var key = AppServices.KeyName(settings.PushToTalkKey).Replace(' ', ' ');
 
         var body = new StackPanel();
         var heading = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };

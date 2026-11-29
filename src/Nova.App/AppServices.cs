@@ -15,18 +15,28 @@ public sealed record AppServices(DataStore Data, NovaEngine Engine, LocalReasone
     /// <summary>Absent when pages are only being rendered.</summary>
     public KeyboardHook? Hook { get; set; }
 
+    /// <summary>Stands for the Windows key in a name.</summary>
+    public const string WindowsKey = "⊞";
+
+    /// <summary>
+    /// What the button is called. A key found on both sides of the keyboard means the left one
+    /// unless it is marked (r).
+    /// </summary>
     public static string KeyName(HotkeyKind binding) => string.Join(" + ", Hotkey.Keys(binding).Select(SingleName));
+
+    // The space does not break, so a key and its mark stay together.
+    private const string OnTheRight = " (r)";
 
     private static string SingleName(int code) => code switch
     {
-        0xA5 => "Right Alt",
-        0xA4 => "Left Alt",
-        0xA3 => "Right Ctrl",
-        0xA2 => "Left Ctrl",
-        0xA1 => "Right Shift",
-        0xA0 => "Left Shift",
-        0x5B => "Left Windows",
-        0x5C => "Right Windows",
+        0x12 or 0xA4 => "Alt",
+        0xA5 => "Alt" + OnTheRight,
+        0x11 or 0xA2 => "Ctrl",
+        0xA3 => "Ctrl" + OnTheRight,
+        0x10 or 0xA0 => "Shift",
+        0xA1 => "Shift" + OnTheRight,
+        0x5B => WindowsKey,
+        0x5C => WindowsKey + OnTheRight,
         0x5D => "Menu key",
         0x14 => "Caps Lock",
         0x90 => "Num Lock",
