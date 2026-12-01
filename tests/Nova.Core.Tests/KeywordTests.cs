@@ -30,25 +30,58 @@ public class KeywordTests
     }
 
     [Fact]
-    public void A_keyword_said_alone_waits_for_the_request()
+    public void A_keyword_said_alone_keeps_its_model_on()
     {
         var session = Session();
 
-        Assert.Equal(OutcomeKind.AwaitingRequest, session.Command("Gemma.").Kind);
-        var next = session.Command("close this window");
+        Assert.Equal(OutcomeKind.ModelOn, session.Command("Gemma.").Kind);
+        foreach (var said in new[] { "make it quieter please", "and a bit more than that" })
+        {
+            var outcome = session.Command(said);
+            Assert.Equal(OutcomeKind.NeedsInterpretation, outcome.Kind);
+            Assert.Equal("big", outcome.Model);
+        }
 
-        Assert.Equal(OutcomeKind.Delegate, next.Kind);
-        Assert.Equal("big", next.Model);
+        // Exact commands need no model.
+        Assert.Equal(OutcomeKind.Run, session.Command("new tab").Kind);
     }
 
     [Fact]
-    public void The_wait_can_be_cancelled()
+    public void A_keyword_with_a_request_is_only_for_that_request()
     {
         var session = Session();
         session.Command("gemma");
 
-        Assert.Equal(OutcomeKind.Cancelled, session.Command("never mind").Kind);
-        Assert.NotEqual(OutcomeKind.Delegate, session.Command("reload").Kind);
+        Assert.Equal("medium", session.Command("quinn make it quieter").Model);
+        Assert.Equal("big", session.Command("make it quieter please").Model);
+
+        session.ReleaseModel();
+        Assert.Equal("medium", session.Command("quinn make it quieter").Model);
+        Assert.Null(session.ActiveModel);
+    }
+
+    [Fact]
+    public void Saying_Nova_on_its_own_goes_back_to_plain_Nova()
+    {
+        var session = Session();
+        Assert.Equal(OutcomeKind.Ignored, session.Command("Nova.").Kind);
+        session.Command("gemma");
+
+        Assert.Equal(OutcomeKind.ModelOff, session.Command("Nova.").Kind);
+        Assert.Null(session.ActiveModel);
+        Assert.True(session.CommandMode);
+    }
+
+    [Theory]
+    [InlineData("never mind")]
+    [InlineData("scribe")]
+    public void The_model_can_be_let_go(string said)
+    {
+        var session = Session();
+        session.Command("gemma");
+        session.Command(said);
+
+        Assert.Null(session.ActiveModel);
     }
 
     [Theory]

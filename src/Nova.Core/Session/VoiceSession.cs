@@ -61,8 +61,11 @@ public enum OutcomeKind
     /// <summary>"It" or "that again" with nothing to refer to; <see cref="Outcome.Message"/> says so.</summary>
     Unclear,
 
-    /// <summary>A model's keyword was said on its own: the next sentence is its request.</summary>
-    AwaitingRequest,
+    /// <summary>A model's keyword was said on its own: <see cref="Outcome.Model"/> stays on.</summary>
+    ModelOn,
+
+    /// <summary>The word for Nova Mode was said on its own: the model a keyword switched on is let go.</summary>
+    ModelOff,
 
     /// <summary><see cref="Outcome.Phrase"/> is for the model <see cref="Outcome.Model"/> to work out.</summary>
     Delegate,
@@ -100,19 +103,19 @@ public sealed partial class VoiceSession(Func<SessionOptions> options, TimeProvi
     // When a bare "type" was said, while its sentence is still awaited.
     private DateTimeOffset? _typeSaid;
 
-    // When a keyword was said on its own, and whose it was, while its request is still awaited.
-    private (string Model, DateTimeOffset At)? _keywordSaid;
+    // The model switched on by its keyword said alone, until released.
+    private volatile string? _activeModel;
 
     public bool CommandMode => _commandMode;
 
-    /// <summary>True after a keyword said alone, while its request is awaited.</summary>
-    public bool AwaitingRequest
-    {
-        get
-        {
-            lock (_gate) return _keywordSaid is { } asked && _clock.GetUtcNow() <= asked.At + options().TypeWindow;
-        }
-    }
+    /// <summary>
+    /// The model switched on by saying its keyword alone: it works out whatever is not an exact
+    /// command, until <see cref="ReleaseModel"/> or leaving Nova Mode.
+    /// </summary>
+    public string? ActiveModel => _activeModel;
+
+    /// <summary>Goes back to how things were before a keyword switched a model on.</summary>
+    public void ReleaseModel() => _activeModel = null;
 
     public bool Asking
     {
@@ -138,7 +141,7 @@ public sealed partial class VoiceSession(Func<SessionOptions> options, TimeProvi
             _commandMode = on;
             _pending = [];
             _typeSaid = null;
-            _keywordSaid = null;
+            _activeModel = null;
         }
 
         _recent.Forget();
@@ -151,7 +154,7 @@ public sealed partial class VoiceSession(Func<SessionOptions> options, TimeProvi
         {
             _pending = [];
             _typeSaid = null;
-            _keywordSaid = null;
+            _activeModel = null;
         }
 
         _recent.Forget();
@@ -222,16 +225,22 @@ public sealed partial class VoiceSession(Func<SessionOptions> options, TimeProvi
             var when = startedAt ?? _clock.GetUtcNow();
             if (when > _askedAt + o.ConfirmationWindow) _pending = [];
             if (_typeSaid is { } said && when > said + o.TypeWindow) _typeSaid = null;
-            if (_keywordSaid is { } asked && when > asked.At + o.TypeWindow) _keywordSaid = null;
 
             var whole = LeadingNoise().Replace(transcript.Trim(), "");
             // The switch back happens only for its word alone.
             if (IsTypingWord(CommandParser.Normalize(whole), o)) return BackToTyping();
 
             // Already in Nova Mode, saying its word first ("Nova, reload") is harmless.
-            var text = StripCommandWord(whole, out var after) ? after : whole;
+            var named = StripCommandWord(whole, out var after);
+            var text = named ? after : whole;
             var normalized = CommandParser.Normalize(text);
-            if (normalized.Length == 0) return Outcome.Ignored;
+            if (normalized.Length == 0)
+            {
+                // Its word alone goes back to plain Nova, away from a model switched on by keyword.
+                if (!named || _activeModel is null) return Outcome.Ignored;
+                _activeModel = null;
+                return new Outcome(OutcomeKind.ModelOff, []);
+            }
 
             // After a bare "type", whatever comes next is words, not a command.
             if (_typeSaid is not null)
@@ -240,15 +249,6 @@ public sealed partial class VoiceSession(Func<SessionOptions> options, TimeProvi
                 return Abandon().IsMatch(CommandParser.Normalize(whole))
                     ? new Outcome(OutcomeKind.Cancelled, [], "Cancelled")
                     : new Outcome(OutcomeKind.Run, DictationActions(whole));
-            }
-
-            // After a bare keyword, whatever comes next is that model's request.
-            if (_keywordSaid is { } waiting)
-            {
-                _keywordSaid = null;
-                return Abandon().IsMatch(normalized)
-                    ? new Outcome(OutcomeKind.Cancelled, [], "Cancelled")
-                    : new Outcome(OutcomeKind.Delegate, []) { Phrase = text.Trim(), Model = waiting.Model };
             }
 
             if (_pending.Count > 0)
@@ -267,14 +267,20 @@ public sealed partial class VoiceSession(Func<SessionOptions> options, TimeProvi
                 // Something else was asked for instead.
             }
 
+            if (_activeModel is not null && Abandon().IsMatch(normalized))
+            {
+                _activeModel = null;
+                return new Outcome(OutcomeKind.Cancelled, [], "Cancelled");
+            }
+
             // The longest first, so "gemma big" is not read as "gemma" asking for "big".
             foreach (var keyword in o.Keywords.OrderByDescending(k => k.Word.Length))
             {
                 if (!StripWord(text, keyword.Word, out var request)) continue;
                 if (CommandParser.Normalize(request).Length > 0)
                     return new Outcome(OutcomeKind.Delegate, []) { Phrase = request.Trim(), Model = keyword.Model };
-                _keywordSaid = (keyword.Model, when);
-                return new Outcome(OutcomeKind.AwaitingRequest, []) { Model = keyword.Model };
+                _activeModel = keyword.Model;
+                return new Outcome(OutcomeKind.ModelOn, []) { Model = keyword.Model };
             }
 
             if (CustomCommands.Find(o.Custom, text) is { } custom)
@@ -319,7 +325,7 @@ public sealed partial class VoiceSession(Func<SessionOptions> options, TimeProvi
         _commandMode = false;
         _pending = [];
         _typeSaid = null;
-        _keywordSaid = null;
+        _activeModel = null;
         _recent.Forget();
         return new Outcome(OutcomeKind.BackToTyping, []);
     }
@@ -332,8 +338,9 @@ public sealed partial class VoiceSession(Func<SessionOptions> options, TimeProvi
         var guessed = understood && actions is [ClickByName { Guessed: true }];
 
         // A long ramble is not a command, and reading it would take the model too long.
-        if (o.Interpret && (!understood || guessed) && phrase.Split(' ').Length <= 30)
-            return new Outcome(OutcomeKind.NeedsInterpretation, guessed ? actions : []) { Phrase = phrase };
+        var active = _activeModel;
+        if ((o.Interpret || active is not null) && (!understood || guessed) && phrase.Split(' ').Length <= 30)
+            return new Outcome(OutcomeKind.NeedsInterpretation, guessed ? actions : []) { Phrase = phrase, Model = active };
 
         return understood
             ? Run(actions, o) with { Phrase = phrase }

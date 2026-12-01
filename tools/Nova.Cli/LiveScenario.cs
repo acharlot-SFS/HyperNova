@@ -312,6 +312,19 @@ internal static class LiveScenario
             Hold("tab");
             Check("the next press is still in Nova Mode", Eventually(() => Logged("DO    keys Ctrl+T")) && !Typed(), Log());
 
+            // Corrections made for Nova Mode change commands, and only commands
+            data.Personal.NovaDictionary.Add(new Nova.Core.Text.DictionaryEntry { Word = "new tab", SoundsLike = ["scroll down"] });
+            Fresh();
+            Hold("scroll");
+            Check("a Nova Mode correction changes what a command does", Eventually(() => Logged("DO    keys Ctrl+T")), Log());
+            engine.SetCommandMode(false);
+            Fresh();
+            Hold("scroll");
+            Check("and leaves Scribe Mode typing alone",
+                Eventually(() => Typed()) && executor.Log.ToList().Any(l => l.Contains("Scroll down")), Log());
+            data.Personal.NovaDictionary.Clear();
+            engine.SetCommandMode(true);
+
             Fresh();
             Hold("start_day");
             Check("a phrase of your own runs", Eventually(() => Logged("DO    keys Ctrl+Shift+M")), Log());
@@ -404,7 +417,7 @@ internal static class LiveScenario
             else
             {
                 data.Settings.EverydayLanguage = false;
-                data.Settings.ModelKeywords[asked.Id] = "gemma";
+                data.Settings.ModelKeywords[asked.Id] = "gemma"; // the marker should say this, not the model's name
                 engine.SetCommandMode(true);
 
                 var marks = new ConcurrentQueue<Notice>();
@@ -416,8 +429,8 @@ internal static class LiveScenario
                 Hold("keyword");
                 Check($"a keyword asks {asked.Title}", Eventually(() => Logged("DO    Volume down"), 120), Log());
                 Console.WriteLine($"      first request, starting the model: {waited.Elapsed.TotalSeconds:0.0} s");
-                Check("the marker names the model being asked, with its dot",
-                    marks.Any(n => n is { Kind: NoticeKind.Working, Model: true } && n.Text.Contains(asked.ShortName)),
+                Check("the marker says the keyword being asked, with its dot",
+                    marks.Any(n => n is { Kind: NoticeKind.Working, Model: true } && n.Text.EndsWith("gemma") | n.Text.EndsWith("gemma…")),
                     string.Join(" / ", marks.Select(n => $"{n.Kind} {n.Model} {n.Text}")));
 
                 Fresh();
@@ -428,7 +441,30 @@ internal static class LiveScenario
 
                 Fresh();
                 Hold("keyword_alone", "loud");
-                Check("a keyword said alone takes the next sentence", Eventually(() => Logged("DO    Volume down"), 60), Log());
+                Check("a keyword said alone keeps its model on for what follows",
+                    Eventually(() => Logged("DO    Volume down"), 60), Log());
+
+                Fresh();
+                Press();
+                foreach (var name in new[] { "keyword_alone", "loud", "loud" })
+                {
+                    mic.Play(Audio(name));
+                    mic.Play(new float[24000]);
+                }
+
+                Check("for every request while the button is held",
+                    Eventually(() => executor.Log.ToList().Count(l => l == "DO    Volume down") == 2, 90) &&
+                    engine.Resting is { Model: true }, Log());
+                mic.Play(Audio("mode"));
+                mic.Play(new float[24000]);
+                Check("until “Nova” is said on its own", Eventually(() => engine.Resting is { Model: false }) && engine.CommandMode, Log());
+                LetGo();
+
+                Fresh();
+                Hold("keyword_alone");
+                Fresh();
+                Hold("loud");
+                Check("and is let go with the button", Eventually(() => Noticed("Didn't understand"), 30) && executor.Log.Count == 0, Log());
             }
 
             Check("nothing leaves the mic open at the end", !mic.IsOpen);

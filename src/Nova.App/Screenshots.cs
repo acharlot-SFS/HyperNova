@@ -139,6 +139,7 @@ internal static class Screenshots
 
         data.Personal.Dictionary.Add(new DictionaryEntry { Word = "Kubernetes", SoundsLike = ["cooper netties", "cuber nettys"] });
         data.Personal.Dictionary.Add(new DictionaryEntry { Word = "Priya", SoundsLike = ["pria"] });
+        data.Personal.NovaDictionary.Add(new DictionaryEntry { Word = "Slack", SoundsLike = ["slak"] });
         data.Personal.Snippets.Add(new Snippet { Trigger = "my sign off", Text = "Thanks,\nJordan" });
         data.Personal.Commands.Add(new CustomCommand { Phrase = "start my day", Kind = CustomKind.Open, Value = "https://mail.google.com" });
         data.Personal.Commands.Add(new CustomCommand { Phrase = "fresh tab", Kind = CustomKind.Command, Value = "new tab and then reload" });

@@ -202,7 +202,7 @@ public sealed class NovaEngine : IDisposable
 
     // Everyday phrasing is on, or a keyword has been said and its request is awaited.
     private bool ModelOn => CommandMode && !_session.AwaitingText &&
-        (_session.AwaitingRequest || _data.Settings.EverydayLanguage && _interpreter is { Available: true });
+        (_session.ActiveModel is not null || _data.Settings.EverydayLanguage && _interpreter is { Available: true });
 
     /// <summary>A standing problem to show, such as a missing microphone; null when all is well.</summary>
     public string? Problem { get; private set; }
@@ -404,6 +404,8 @@ public sealed class NovaEngine : IDisposable
             return;
         }
 
+        // A model switched on by keyword lasts only as long as the press it was said in.
+        if (Volatile.Read(ref _waiting) == 0) _session.ReleaseModel();
         var hold = new Hold(TakeSegmenter(), DateTimeOffset.UtcNow) { PressedAt = at };
         lock (_audio) _hold = hold;
 
@@ -640,7 +642,11 @@ public sealed class NovaEngine : IDisposable
         {
             try
             {
-                if (job.Last) Finish(job);
+                if (job.Last)
+                {
+                    Finish(job);
+                    _session.ReleaseModel(); // the button is up, or hands-free is over
+                }
                 else Said(job);
             }
             catch (Exception e)
@@ -736,6 +742,7 @@ public sealed class NovaEngine : IDisposable
     private void Obey(Hold hold, string heard, Job job)
     {
         hold.Commands++;
+        heard = Vocabulary.Apply(heard, _data.Personal.NovaDictionary.ToList());
         Handle(_session.Command(heard, job.StartedAt, InFront), heard, Duration(job.Samples.Length));
         // Back to typing: hands-free carries straight on, a held button types the rest at the end.
         if (!CommandMode) hold.Phase = hold.HandsFree ? Phase.Typing : Phase.TypingTheRest;
@@ -819,11 +826,16 @@ public sealed class NovaEngine : IDisposable
             case OutcomeKind.NeedsInterpretation:
                 Interpret(outcome, heard, duration);
                 return;
-            case OutcomeKind.AwaitingRequest:
-                // Starting it now saves waiting once the request has been said.
+            case OutcomeKind.ModelOn:
+                // Starting it now saves waiting once a request has been said.
                 _delegates?.Prepare(outcome.Model!);
                 Cue(Chime.Heard);
                 Notify(Hearing, "", Talking ? null : 4);
+                return;
+            case OutcomeKind.ModelOff:
+                // The marker losing its dot says it was heard.
+                Cue(Chime.Heard);
+                Notify(Hearing, "", Talking ? null : 1.2);
                 return;
             case OutcomeKind.Delegate:
                 Delegate(outcome, heard, duration);
@@ -861,6 +873,8 @@ public sealed class NovaEngine : IDisposable
         // With press-by-name on, a button of exactly that name beats the model's opinion.
         if (outcome.Actions is [ClickByName click] && _executor.CanSee(click.Name))
             Run(outcome.Actions, heard, duration, confirmed: false);
+        else if (outcome.Model is not null) // switched on by its keyword
+            Delegate(outcome, heard, duration);
         else if (AskModel(phrase, out var code, out var actions))
             Guess(actions, code, heard, duration);
         else if (outcome.Actions.Count > 0)
@@ -879,16 +893,24 @@ public sealed class NovaEngine : IDisposable
             return;
         }
 
-        var name = _delegates.Name(id);
+        var name = Called(id, _delegates.Name(id));
         var reply = Ask(model, phrase, _delegates.Loaded(id) ? $"Asking {name}" : $"Starting {name}…");
         if (!model.Available) Notify(NoticeKind.Error, $"{name} could not be started", 3.5);
-        else if (!IntentCode.TryParse(reply, phrase, out var actions)) NotUnderstood(phrase);
+        else if (!IntentCode.TryParse(reply, phrase, out var actions))
+        {
+            if (outcome.Actions.Count > 0) Run(outcome.Actions, heard, duration, confirmed: false);
+            else NotUnderstood(phrase);
+        }
         else
         {
             // The same model finds anything on screen that the request only describes.
             using (_delegates.Choosing(model)) Guess(actions, reply!, heard, duration);
         }
     }
+
+    // A model that has a keyword goes by it; otherwise by its own name.
+    private string Called(string id, string name) =>
+        _data.Settings.ModelKeywords.TryGetValue(id, out var keyword) && keyword.Length > 0 ? keyword : name;
 
     // Asks, with the marker saying which model for as long as it takes.
     private string? Ask(ICommandInterpreter model, string phrase, string saying)
@@ -907,7 +929,8 @@ public sealed class NovaEngine : IDisposable
 
     private bool AskModel(string phrase, out string code, out List<VoiceAction> actions)
     {
-        var reply = _interpreter is null ? null : Ask(_interpreter, phrase, $"Asking {_interpreter.Name}");
+        var model = _session.ActiveModel is { } on ? _delegates?.For(on) : _interpreter;
+        var reply = model is null ? null : Ask(model, phrase, $"Asking {Called(model.Id, model.Name)}");
         code = reply ?? "";
         return IntentCode.TryParse(reply, phrase, out actions);
     }
@@ -981,7 +1004,7 @@ public sealed class NovaEngine : IDisposable
 
             // "Open my email" names no app, but the model may know what was meant.
             if (!result.Ok && i == 0 && retryPhrase is not null && action is OpenApp or ClickByName &&
-                _data.Settings.EverydayLanguage && _interpreter is { Available: true } &&
+                (_session.ActiveModel is not null || _data.Settings.EverydayLanguage && _interpreter is { Available: true }) &&
                 AskModel(retryPhrase, out var code, out var better) && !better.SequenceEqual(actions))
             {
                 Guess(better, code, heard, duration);

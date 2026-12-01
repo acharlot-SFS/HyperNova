@@ -13,6 +13,9 @@ namespace Nova.Engine.Reasoning;
 /// <summary>Works out which command a request means.</summary>
 public interface ICommandInterpreter : IDisposable
 {
+    /// <summary>Which model it is, for finding its keyword.</summary>
+    string Id => "";
+
     /// <summary>What to call it on the marker.</summary>
     string Name => "the model";
 
@@ -114,6 +117,8 @@ public sealed class LocalReasoner : ICommandInterpreter, IItemChooser
 
     /// <summary>The model chosen to be used.</summary>
     public ModelPack Model => _selected();
+
+    public string Id => Model.Id;
 
     public string Name => Model.ShortName;
 

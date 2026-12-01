@@ -154,7 +154,11 @@ public sealed class HistoryStore
 
 public sealed class PersonalData
 {
+    /// <summary>Spellings for what is typed in Scribe Mode.</summary>
     public List<DictionaryEntry> Dictionary { get; set; } = [];
+
+    /// <summary>Corrections to what is heard in Nova Mode, kept apart from the typing ones.</summary>
+    public List<DictionaryEntry> NovaDictionary { get; set; } = [];
     public List<Snippet> Snippets { get; set; } = [];
 
     /// <summary>Phrases you chose, and what each one does. Nothing is ever added here for you.</summary>
