@@ -97,6 +97,21 @@ internal static class Screenshots
                 Save((FrameworkElement)choices, 214, 220, Path.Combine(folder, $"{theme}-colours.png".ToLowerInvariant()));
             }
 
+            foreach (var theme in new[] { AppTheme.Light, AppTheme.Dark })
+            {
+                Theme.Apply(theme);
+                var place = Setup.InstallPlace.Current();
+                foreach (var (name, dialog) in new[]
+                         {
+                             ("install", Setup.SetupWindow.ForInstall(place)),
+                             ("uninstall", Setup.SetupWindow.ForUninstall(place)),
+                         })
+                {
+                    Save(dialog, 444, name == "install" ? 220 : 250, Path.Combine(folder, $"{theme}-setup-{name}.png".ToLowerInvariant()));
+                    dialog.Close();
+                }
+            }
+
             var pill = new PillWindow();
             var index = 0;
             foreach (var notice in new[]

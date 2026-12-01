@@ -30,6 +30,11 @@
     <None Include="..\..\THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!-- Only a release setup carries this: what is unpacked beside Nova when it installs itself. -->
+  <ItemGroup Condition="'$(NovaPayload)' != ''">
+    <EmbeddedResource Include="$(NovaPayload)" LogicalName="Nova.Payload.zip" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\Nova.Core\Nova.Core.csproj" />
     <ProjectReference Include="..\Nova.Engine\Nova.Engine.csproj" />

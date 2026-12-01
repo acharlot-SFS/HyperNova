@@ -1,6 +1,7 @@
 using System.Windows;
 using Microsoft.Win32;
 using Nova.App.Overlay;
+using Nova.App.Setup;
 using Nova.Core.Data;
 using Nova.Engine;
 using Nova.Engine.Input;
@@ -40,6 +41,22 @@ public partial class App : Application
             Shutdown();
             return;
         }
+
+        // For checking a built copy: loads the language model and writes down whether it could.
+        if (e.Args is ["--check", var report])
+        {
+            using var model = new LocalReasoner(() =>
+                ModelPack.Reasoners.FirstOrDefault(ModelManager.IsInstalled) ?? ModelPack.Reasoner);
+            model.PrepareAsync().Wait();
+            File.WriteAllText(report, model.Loaded
+                ? $"{model.Name} loaded on the {(model.OnGraphics ? "graphics card" : "processor")}"
+                : "not loaded: " + (model.Problem ?? "no language model is downloaded"));
+            Shutdown(model.Loaded ? 0 : 1);
+            return;
+        }
+
+        // Installing and uninstalling come before the one-Nova rule: an older copy may be running.
+        if (RunSetup(e.Args)) return;
 
         // One Nova at a time; a second launch just shows the first.
         _instance = new Mutex(true, InstanceName, out var first);
@@ -130,6 +147,39 @@ public partial class App : Application
         if (!background || !data.Settings.OnboardingDone || !NovaEngine.ModelsInstalled(data.Settings)) ShowMain();
 
         _ = LoadAsync();
+    }
+
+    // True when this launch was about installing or uninstalling, which has now been done with.
+    private bool RunSetup(string[] args)
+    {
+        var uninstall = args.Contains("--uninstall");
+        var install = !uninstall && (args.Contains("--install") ||
+                                     Installer.IsSetup && !Installer.IsInstalledCopy(InstallPlace.Current()));
+        if (!uninstall && !install) return false;
+
+        var place = InstallPlace.Current();
+        var result = 0;
+        if (args.Contains("--quiet"))
+        {
+            try
+            {
+                if (uninstall) Installer.Uninstall(place, args.Contains("--remove-data"));
+                else Installer.Install(place);
+            }
+            catch (Exception problem)
+            {
+                Log.Error("Setup", problem);
+                result = 1;
+            }
+        }
+        else
+        {
+            Theme.Apply(AppTheme.System);
+            (uninstall ? SetupWindow.ForUninstall(place) : SetupWindow.ForInstall(place)).ShowDialog();
+        }
+
+        Shutdown(result);
+        return true;
     }
 
     private async Task LoadAsync()

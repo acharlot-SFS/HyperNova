@@ -8,13 +8,30 @@ Speech is recognised **on your own computer**: no account, no servers, no word l
 
 (NovaVoice is the name of this repository. The app itself and its spoken word are "Nova".)
 
-## Quick start
+## Install
 
-Requires Windows 10/11 (64-bit), the .NET 10 SDK, a microphone, about 2.5 GB of disk and 8 GB of
-memory.
+Requires Windows 10/11 (64-bit), a microphone, about 2.5 GB of disk and 8 GB of memory. .NET is
+included.
 
-Quit Nova first if it is running (right-click its icon in the notification area). Then, from this
-folder, build a self-contained copy and start it:
+1. Download **`Nova-Setup-<version>.exe`** from the
+   [latest release](https://github.com/acharlot-SFS/NovaVoice/releases/latest).
+2. Run it and press **Install**. Nova is installed for your account only, to
+   `%LOCALAPPDATA%\Programs\NovaVoice`, with a Start menu entry. No administrator is needed.
+
+**To update,** download the newer setup and run it: it offers **Update**, closes Nova, replaces it
+and opens it again. Your settings, history and models are kept.
+
+**To uninstall,** open Windows **Settings → Apps**, find **Nova** and press **Uninstall**. Settings,
+history and models are kept unless you switch on the option to delete them.
+
+The build is not code-signed, so Windows may warn that the publisher is unknown; see
+[Smart App Control](#smart-app-control-read-this-before-running). The optional language models also
+need Microsoft's [Visual C++ Redistributable (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe),
+which many PCs already have.
+
+### Building it yourself
+
+With the .NET 10 SDK, quit Nova first, then from this folder:
 
 ```powershell
 dotnet publish src\Nova.App -c Release -r win-x64 --self-contained true -o dist\Nova
@@ -27,10 +44,9 @@ dotnet publish src\Nova.App -c Release -r win-x64 --self-contained true -o dist\
 If you do not have the code yet, first run
 `git clone https://github.com/acharlot-SFS/NovaVoice.git` and `cd NovaVoice`.
 
-`scripts\publish.ps1`, `install.ps1` and `uninstall.ps1` automate this (tests, copy to
-`%LOCALAPPDATA%\Programs\NovaVoice`, Start menu entry). `publish.ps1 -Zip` also makes a zip and its
-SHA-256 for a release. PowerShell's default `Restricted` policy
-refuses to run scripts; whether to allow them is your choice, and nothing above needs it.
+`scripts\publish.ps1`, `install.ps1` and `uninstall.ps1` automate this, and `scripts\release.ps1`
+builds the setup file a release offers. PowerShell's default `Restricted` policy refuses to run
+scripts; whether to allow them is your choice, and the two commands above need none of them.
 
 On first run, setup downloads the speech detector and the standard speech model (about 461 MB,
 once, checked against their published fingerprints), tests your microphone and gives you a box

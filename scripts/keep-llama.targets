@@ -1,0 +1,10 @@
+<Project>
+  <!-- LLamaSharp looks for its libraries in a real runtimes folder, so they stay outside the one exe. -->
+  <Target Name="KeepLlamaBesideTheExe" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Condition="$([System.String]::new('%(RelativePath)').StartsWith('runtimes'))">
+        <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
+</Project>
