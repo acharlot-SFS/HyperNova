@@ -136,8 +136,7 @@ public sealed class SettingsPage : UserControl, IPage
         {
             set(colour);
             Save();
-            Refresh();
-        })));
+        }, Refresh)));
 
     private void Assign(HotkeyKind key)
     {
@@ -334,7 +333,7 @@ public sealed class SettingsPage : UserControl, IPage
     {
         var current = S.ModelKeywords.GetValueOrDefault(pack.Id, "");
         var box = new TextBox { Text = current, Width = 130, Margin = new Thickness(8, 0, 0, 0) };
-        System.Windows.Automation.AutomationProperties.SetName(box, "Keyword for " + pack.Title);
+        System.Windows.Automation.AutomationProperties.SetName(box, "Nickname for " + pack.Title);
         box.ToolTip = "In Nova Mode, say this word and then your request to give it to this model.";
         box.LostFocus += (_, _) =>
         {
@@ -351,7 +350,7 @@ public sealed class SettingsPage : UserControl, IPage
             Refresh();
         };
 
-        var label = Ui.Text("Keyword", "Hint");
+        var label = Ui.Text("Nickname", "Hint");
         label.VerticalAlignment = VerticalAlignment.Center;
         var line = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0), Children = { label, box, DotColour(pack) } };
         var content = row.Child;
@@ -370,8 +369,7 @@ public sealed class SettingsPage : UserControl, IPage
             {
                 S.ModelColours[pack.Id] = colour;
                 Save();
-                Refresh();
-            });
+            }, Refresh);
         picker.Margin = new Thickness(10, 0, 0, 0);
         return picker;
     }

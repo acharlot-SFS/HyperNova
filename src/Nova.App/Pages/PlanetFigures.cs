@@ -21,7 +21,6 @@ internal sealed class PlanetFigures : Grid
     private readonly Ellipse _light = new() { Width = 9, Height = 9, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
     private readonly Border _rule;
     private readonly StackPanel _figures;
-    private bool _tight;
 
     public PlanetFigures(AppServices services, SolidColorBrush colour)
     {
@@ -74,14 +73,6 @@ internal sealed class PlanetFigures : Grid
             Children = { _figures, _rule },
         });
         Update();
-    }
-
-    /// <summary>In a short window the figures give up their room, and the microphone stays.</summary>
-    public void Compact(bool tight)
-    {
-        _tight = tight;
-        _figures.Visibility = tight ? Visibility.Collapsed : Visibility.Visible;
-        _rule.BorderThickness = new Thickness(0, tight ? 0 : 1, 0, 0);
     }
 
     /// <summary>Counts today again and looks at which microphone there is.</summary>

@@ -153,7 +153,7 @@ public sealed class Settings
         if (Taken.Contains(words.Split(' ')[0]) || CommandParser.TryParse(words, new ParserOptions(), out _))
             return "That is already part of a command, so pick something else.";
         return ModelKeywords.Any(k => k.Key != model && CommandParser.Normalize(k.Value) == words)
-            ? "Each model needs its own keyword."
+            ? "Each model needs its own nickname."
             : null;
     }
 

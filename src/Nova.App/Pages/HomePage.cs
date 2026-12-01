@@ -23,7 +23,7 @@ public sealed class HomePage : UserControl, IPage
 
     // The height the page may fill. The recent list scrolls within what is left of it.
     private const int Kept = 100;
-    private const double ShortestList = 3 * 49, RecentFrame = 66;
+    private const double ShortestList = 3 * 49;
     private double _room;
 
     private readonly RecentList _list;
@@ -68,6 +68,7 @@ public sealed class HomePage : UserControl, IPage
 
         _try = tryCard;
         _how.SizeChanged += (_, _) => Fit(_room);
+        _recent.SizeChanged += (_, _) => Fit(_room);
         _try.SizeChanged += (_, _) => Fit(_room);
         var beside = new StackPanel { Children = { _how, _recent, tryCard } };
         _list.PreviewMouseWheel += PassWheelOn;
@@ -109,7 +110,13 @@ public sealed class HomePage : UserControl, IPage
         var spare = room - (_how.ActualHeight + Ui.Gap) - (_try.ActualHeight + Ui.Gap) - Ui.Gap;
         var height = Math.Max(0, spare);
         if (Math.Abs(_recent.MinHeight - height) > 0.5) _recent.MinHeight = height;
-        var list = Math.Max(ShortestList, spare - RecentFrame);
+        // What the card takes around its list is measured: guessing it short left the column a few
+        // points too tall, with a scroll bar although nothing was out of sight.
+        var frame = _recent.Padding.Top + _recent.Padding.Bottom +
+                    _recent.BorderThickness.Top + _recent.BorderThickness.Bottom +
+                    ((_recent.Child as Panel)?.Children.OfType<FrameworkElement>().Where(c => c != _list)
+                        .Sum(c => c.ActualHeight + c.Margin.Top + c.Margin.Bottom) ?? 0);
+        var list = Math.Max(ShortestList, Math.Floor(spare - frame));
         if (Math.Abs(_list.MaxHeight - list) > 0.5) _list.MaxHeight = list;
     }
 
@@ -243,7 +250,8 @@ public sealed class HomePage : UserControl, IPage
             : engine.Problem is not null ? "Something needs attention"
             : command ? "Nova Mode"
             : "Ready to type";
-        panel.Children.Add(Centred(title, "PageTitle", new Thickness(0, 22, 0, 6)));
+        // With the catchphrase's margin, this leaves the same blank above the rings as below them.
+        panel.Children.Add(Centred(title, "PageTitle", new Thickness(0, 15.5, 0, 6)));
 
         if (engine.Loading)
         {
@@ -279,7 +287,8 @@ public sealed class HomePage : UserControl, IPage
         panel.VerticalAlignment = VerticalAlignment.Center;
 
         var planet = _planet = new PlanetFigures(_services, colour);
-        var sky = new ShrinkToFit { Child = panel };
+        // In a short window only the logo and its rings get smaller; the words stay as they are.
+        var sky = new ShrinkToFit { Child = panel, Gives = orbit };
         var stars = new Stars();
         var card = new Grid { RowDefinitions = { new RowDefinition(), new RowDefinition { Height = GridLength.Auto } } };
         Grid.SetRowSpan(stars, 2);
@@ -287,7 +296,6 @@ public sealed class HomePage : UserControl, IPage
         card.Children.Add(stars);
         card.Children.Add(sky);
         card.Children.Add(planet);
-        card.SizeChanged += (_, e) => planet.Compact(e.NewSize.Height < 590);
 
         _status.Padding = default;
         _status.Child = card;

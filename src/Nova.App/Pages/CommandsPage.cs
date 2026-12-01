@@ -29,18 +29,31 @@ public sealed class CommandsPage : UserControl, IPage
         Refresh();
     }
 
-    private StackPanel Views()
+    private Border Views()
     {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(24, 0, 0, 0) };
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
         foreach (var (label, yours) in new[] { ("Built in", false), ("Yours", true) })
         {
             var button = new RadioButton { Content = label, GroupName = "commands", IsChecked = yours == _yours };
-            button.SetResourceReference(StyleProperty, "Side");
+            button.SetResourceReference(StyleProperty, "Segment");
+            if (yours) button.Margin = new Thickness(8, 0, 0, 0); // room between the two
             button.Checked += (_, _) => Open(yours);
             row.Children.Add(button);
         }
 
-        return row;
+        // One track around both, so it reads as a choice between two things.
+        var track = new Border
+        {
+            Child = row,
+            Padding = new Thickness(3),
+            CornerRadius = new CornerRadius(21),
+            BorderThickness = new Thickness(1),
+            Margin = new Thickness(24, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        track.SetResourceReference(Border.BackgroundProperty, "SurfaceAlt");
+        track.SetResourceReference(Border.BorderBrushProperty, "Line");
+        return track;
     }
 
     public void Refresh()

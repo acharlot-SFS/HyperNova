@@ -14,8 +14,9 @@ namespace Nova.App.Pages;
 internal static class ColourPicker
 {
     /// <param name="name">What the colour is of, for screen readers.</param>
-    /// <param name="chosen">Called with "#RRGGBB" when another colour is picked.</param>
-    public static Button Create(string name, string current, string standard, Action<string> chosen)
+    /// <param name="apply">Takes up "#RRGGBB", from a swatch or as soon as a whole code is typed.</param>
+    /// <param name="done">Called once the grid is closed, if the colour changed.</param>
+    public static Button Create(string name, string current, string standard, Action<string> apply, Action done)
     {
         var arrow = new System.Windows.Shapes.Path
         {
@@ -28,9 +29,11 @@ internal static class ColourPicker
         };
         arrow.SetResourceReference(Shape.StrokeProperty, "Muted");
 
+        var shown = Dot(current, 16, false);
+        var now = current;
         var button = new Button
         {
-            Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { Dot(current, 16, false), arrow } },
+            Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { shown, arrow } },
             Padding = new Thickness(9, 7, 9, 7),
             VerticalAlignment = VerticalAlignment.Center,
             ToolTip = "Change the colour",
@@ -49,7 +52,23 @@ internal static class ColourPicker
         // it. The dot must not also take that press, or it would open it straight away again.
         popup.Opened += (_, _) => button.IsHitTestVisible = false;
         popup.Closed += (_, _) => button.Dispatcher.BeginInvoke(
-            System.Windows.Threading.DispatcherPriority.Input, () => button.IsHitTestVisible = true);
+            System.Windows.Threading.DispatcherPriority.Input, () =>
+            {
+                button.IsHitTestVisible = true;
+                if (now.Equals(current, StringComparison.OrdinalIgnoreCase)) return;
+                current = now;
+                done();
+            });
+
+        // The dot, and whatever the colour is for, follow at once; the grid stays open.
+        void Take(string colour)
+        {
+            if (colour.Equals(now, StringComparison.OrdinalIgnoreCase)) return;
+            now = colour;
+            shown.Fill = Overlay.PillWindow.Brush(colour);
+            System.Windows.Automation.AutomationProperties.SetName(button, $"{name} colour, {colour}");
+            apply(colour);
+        }
         button.Click += (_, _) =>
         {
             // From the keyboard, the same button closes what it opened.
@@ -60,24 +79,32 @@ internal static class ColourPicker
             }
 
             // Made afresh each time, so it shows what is chosen now.
-            popup.Child = Choices(name, current, standard, colour =>
+            popup.Child = Choices(name, now, standard, picked: colour =>
             {
+                Take(colour);
                 popup.IsOpen = false;
-                if (!colour.Equals(current, StringComparison.OrdinalIgnoreCase)) chosen(colour);
-            });
+            }, typed: Take, finished: () => popup.IsOpen = false);
             popup.IsOpen = true;
         };
         return button;
     }
 
     /// <summary>What opens under the dot.</summary>
-    internal static Border Choices(string name, string current, string standard, Action<string> chosen)
+    /// <param name="picked">A swatch was clicked.</param>
+    /// <param name="typed">The code box holds a whole colour, perhaps still being typed in.</param>
+    /// <param name="finished">Enter was pressed on a colour.</param>
+    internal static Border Choices(string name, string current, string standard, Action<string> picked,
+        Action<string>? typed = null, Action? finished = null)
     {
         var grid = new UniformGrid { Columns = 6 };
+        var swatches = new List<(string Colour, Ellipse Dot)>();
         foreach (var colour in Settings.Palette(standard))
         {
-            var swatch = Ui.Button("", () => chosen(colour), "Link");
-            swatch.Content = Dot(colour, 20, colour.Equals(current, StringComparison.OrdinalIgnoreCase));
+            var swatch = Ui.Button("", () => picked(colour), "Link");
+            var dot = Dot(colour, 20, false);
+            Mark(dot, colour.Equals(current, StringComparison.OrdinalIgnoreCase));
+            swatches.Add((colour, dot));
+            swatch.Content = dot;
             swatch.Padding = new Thickness(4);
             if (colour.Equals(standard, StringComparison.OrdinalIgnoreCase)) swatch.ToolTip = "Default";
             System.Windows.Automation.AutomationProperties.SetName(swatch, $"{name} {colour}");
@@ -87,27 +114,36 @@ internal static class ColourPicker
         var box = new TextBox { Text = current, MinWidth = 100 };
         box.ToolTip = "Any colour, as #RRGGBB";
         System.Windows.Automation.AutomationProperties.SetName(box, name + " colour code");
+        var preview = Dot(current, 24, false);
+        preview.Margin = new Thickness(4, 0, 10, 0);
 
-        // A code that is not a colour is put back as it was.
-        void Enter()
+        // The colour the box spells out, with or without its "#", or null while it is not whole.
+        string? Written()
         {
             var value = box.Text.Trim();
             if (!value.StartsWith('#')) value = "#" + value;
-            if (Settings.IsColour(value)) chosen(value.ToUpperInvariant());
-            else box.Text = current;
+            return Settings.IsColour(value) ? value.ToUpperInvariant() : null;
         }
 
+        var last = current;
+        box.TextChanged += (_, _) =>
+        {
+            if (Written() is not { } colour) return;
+            last = colour;
+            preview.Fill = Overlay.PillWindow.Brush(colour);
+            foreach (var (offered, dot) in swatches) Mark(dot, offered.Equals(colour, StringComparison.OrdinalIgnoreCase));
+            typed?.Invoke(colour);
+        };
         box.KeyDown += (_, e) =>
         {
-            if (e.Key == Key.Enter) Enter();
+            if (e.Key == Key.Enter && Written() is not null) finished?.Invoke();
         };
+        // A code left unfinished goes back to the colour in use.
         box.LostKeyboardFocus += (_, _) =>
         {
-            if (!box.Text.Trim().Equals(current, StringComparison.OrdinalIgnoreCase)) Enter();
+            if (Written() is null) box.Text = last;
         };
 
-        var preview = Dot(current, 24, false);
-        preview.Margin = new Thickness(4, 0, 10, 0);
         var line = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
         DockPanel.SetDock(preview, Dock.Left);
         line.Children.Add(preview);
@@ -127,6 +163,13 @@ internal static class ColourPicker
         return card;
     }
 
+    // The ring marks the one in use; a faint edge keeps pale colours from vanishing.
+    private static void Mark(Ellipse dot, bool picked)
+    {
+        dot.StrokeThickness = picked ? 2.5 : 1;
+        dot.SetResourceReference(Shape.StrokeProperty, picked ? "Text" : "Line");
+    }
+
     private static Ellipse Dot(string colour, double size, bool picked)
     {
         var dot = new Ellipse
@@ -134,11 +177,9 @@ internal static class ColourPicker
             Width = size,
             Height = size,
             Fill = Overlay.PillWindow.Brush(colour),
-            StrokeThickness = picked ? 2.5 : 1,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        // The ring marks the one in use; a faint edge keeps pale colours from vanishing.
-        dot.SetResourceReference(Shape.StrokeProperty, picked ? "Text" : "Line");
+        Mark(dot, picked);
         return dot;
     }
 }

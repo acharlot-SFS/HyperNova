@@ -32,6 +32,6 @@ internal static class Catchphrase
             Children = { Rule(), second, Rule() },
         };
 
-        return new StackPanel { Margin = new Thickness(0, 0, 0, 14), Children = { first, ruled } };
+        return new StackPanel { Margin = new Thickness(0, 0, 0, 20.5), Children = { first, ruled } };
     }
 }
