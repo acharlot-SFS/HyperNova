@@ -429,6 +429,7 @@ internal static class LiveScenario
             {
                 data.Settings.EverydayLanguage = false;
                 data.Settings.ModelKeywords[asked.Id] = "gemma"; // the marker should say this, not the model's name
+                data.Settings.ModelColours[asked.Id] = "#4C8DFF";
                 engine.SetCommandMode(true);
 
                 var marks = new ConcurrentQueue<Notice>();
@@ -443,6 +444,10 @@ internal static class LiveScenario
                 Check("the marker says the keyword being asked, with its dot",
                     marks.Any(n => n is { Kind: NoticeKind.Working, Model: true } && n.Text.EndsWith("gemma") | n.Text.EndsWith("gemma…")),
                     string.Join(" / ", marks.Select(n => $"{n.Kind} {n.Model} {n.Text}")));
+
+                Check("and the dot has the colour chosen for that model",
+                    marks.Where(n => n.Model).All(n => n.ModelColour == "#4C8DFF"),
+                    string.Join(" / ", marks.Where(n => n.Model).Select(n => n.ModelColour)));
 
                 Fresh();
                 waited.Restart();

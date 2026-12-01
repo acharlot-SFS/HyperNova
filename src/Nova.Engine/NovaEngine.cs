@@ -33,6 +33,9 @@ public sealed record Notice(NoticeKind Kind, string Text, TimeSpan? Duration = n
 
     /// <summary>A language model is switched on, or is being asked: the marker carries a dot.</summary>
     public bool Model { get; init; }
+
+    /// <summary>The dot's colour, which says which model it is.</summary>
+    public string? ModelColour { get; init; }
 }
 
 /// <summary>
@@ -183,12 +186,14 @@ public sealed class NovaEngine : IDisposable
                 return new Notice(Hearing, "")
                 {
                     NotReady = !hold.Hearing, HandsFree = hold.HandsFree, InCommandMode = CommandMode, Model = ModelOn,
+                    ModelColour = Dot(ModelOn),
                 };
 
             return Volatile.Read(ref _waiting) > 0
                 ? new Notice(NoticeKind.Working, _asking ?? "")
                 {
                     InCommandMode = CommandMode, Model = _asking is not null || ModelOn,
+                    ModelColour = Dot(_asking is not null || ModelOn),
                 }
                 : null;
         }
@@ -199,6 +204,18 @@ public sealed class NovaEngine : IDisposable
 
     // What the marker says while a language model is working something out.
     private volatile string? _asking;
+
+    // Which model is being asked, while one is.
+    private volatile string? _askingModel;
+
+    // The colour of whichever model the dot stands for: the one being asked, else the one switched
+    // on by keyword, else the everyday one.
+    private string? Dot(bool shown)
+    {
+        if (!shown) return null;
+        var id = (_asking is not null ? _askingModel : null) ?? _session.ActiveModel ?? _interpreter?.Id;
+        return id is null ? null : _data.Settings.ModelColour(id);
+    }
 
     // Everyday phrasing is on, or a keyword has been said and its request is awaited.
     private bool ModelOn => CommandMode && !_session.AwaitingText &&
@@ -411,7 +428,7 @@ public sealed class NovaEngine : IDisposable
 
         // Said before the microphone is opened, which can itself take a moment.
         _noticeStays = true;
-        Notified?.Invoke(new Notice(Hearing, "") { NotReady = true, InCommandMode = CommandMode, Model = ModelOn });
+        Notified?.Invoke(new Notice(Hearing, "") { NotReady = true, InCommandMode = CommandMode, Model = ModelOn, ModelColour = Dot(ModelOn) });
 
         if (!TryOpenMic())
         {
@@ -944,6 +961,7 @@ public sealed class NovaEngine : IDisposable
         }
 
         using var choosing = outcome.Model is null ? null : _delegates!.Choosing(model);
+        _askingModel = model.Id;
         if (Look(target, $"Asking {Called(model.Id, model.Name)}") is { } label)
             Run([new ClickByName(label, ByMeaning: true)], heard, duration, confirmed: false);
         else Notify(NoticeKind.Warning, $"Nothing on screen fits “{Trim(target)}”", 3.5);
@@ -971,6 +989,7 @@ public sealed class NovaEngine : IDisposable
     // Asks, with the marker saying which model for as long as it takes.
     private string? Ask(ICommandInterpreter model, string phrase, string saying)
     {
+        _askingModel = model.Id;
         _asking = saying;
         try
         {
@@ -1152,16 +1171,18 @@ public sealed class NovaEngine : IDisposable
         _noticeStays = seconds is null;
         _words = text.Length > 0;
         _wordsSince = Environment.TickCount64;
+        var dot = kind switch
+        {
+            NoticeKind.Command => ModelOn,
+            NoticeKind.Working => _asking is not null || ModelOn,
+            _ => false,
+        };
         Notified?.Invoke(new Notice(kind, text, seconds is { } s ? TimeSpan.FromSeconds(s) : null)
         {
             InCommandMode = CommandMode,
             HandsFree = HandsFree,
-            Model = kind switch
-            {
-                NoticeKind.Command => ModelOn,
-                NoticeKind.Working => _asking is not null || ModelOn,
-                _ => false,
-            },
+            Model = dot,
+            ModelColour = Dot(dot),
         });
     }
 

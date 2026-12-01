@@ -90,6 +90,13 @@ internal static class Screenshots
                 window.Close();
             }
 
+            foreach (var theme in new[] { AppTheme.Light, AppTheme.Dark })
+            {
+                Theme.Apply(theme);
+                var choices = Pages.ColourPicker.Choices("Sample", "#9D8AFF", "#9D8AFF", _ => { });
+                Save((FrameworkElement)choices, 214, 220, Path.Combine(folder, $"{theme}-colours.png".ToLowerInvariant()));
+            }
+
             var pill = new PillWindow();
             var index = 0;
             foreach (var notice in new[]
@@ -101,8 +108,8 @@ internal static class Screenshots
                          new Notice(NoticeKind.Question, "Press “Send” in Outlook? Say “yes” or “no”."),
                          new Notice(NoticeKind.Success, "Typed"),
                          new Notice(NoticeKind.Error, "Can't open the microphone"),
-                         new Notice(NoticeKind.Command, "") { Model = true },
-                         new Notice(NoticeKind.Working, "Asking Gemma") { InCommandMode = true, Model = true },
+                         new Notice(NoticeKind.Command, "") { Model = true, ModelColour = "#9D8AFF" },
+                         new Notice(NoticeKind.Working, "Asking Quinn") { InCommandMode = true, Model = true, ModelColour = "#43C78A" },
                      })
             {
                 pill.ShowNow(notice);

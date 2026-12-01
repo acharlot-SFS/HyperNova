@@ -338,6 +338,7 @@ public partial class PillWindow : Window
         Message.Visibility = quiet ? Visibility.Collapsed : Visibility.Visible;
 
         ModelDot.Visibility = notice.Model ? Visibility.Visible : Visibility.Collapsed;
+        ModelDot.Fill = Brush(notice.ModelColour ?? Settings.DefaultModelColour(""));
         // "Asking Gemma" is set off from the turning ring.
         ModelRule.Visibility = notice.Model && working && !quiet ? Visibility.Visible : Visibility.Collapsed;
 

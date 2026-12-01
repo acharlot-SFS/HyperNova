@@ -69,6 +69,33 @@ public sealed class Settings
     /// </summary>
     public Dictionary<string, string> ModelKeywords { get; set; } = [];
 
+    /// <summary>For each language model, by id, the colour of its dot on the marker, as "#RRGGBB".</summary>
+    public Dictionary<string, string> ModelColours { get; set; } = [];
+
+    /// <summary>The colour a model's dot has: the chosen one, or its own default.</summary>
+    public string ModelColour(string model) =>
+        ModelColours.TryGetValue(model, out var chosen) && IsColour(chosen) ? chosen : DefaultModelColour(model);
+
+    // Chosen to sit well beside the red of Nova Mode and to be told from one another at the dot's size.
+    public static string DefaultModelColour(string model) => model switch
+    {
+        "reasoner" => "#35C9D6",           // aqua
+        "reasoner-qwen35-4b" => "#FFD166", // gold
+        _ => "#9D8AFF",                    // lavender
+    };
+
+    // What every colour picker offers, round the colour wheel.
+    private static readonly string[] Offered =
+    [
+        "#FF6B61", "#FF5C7A", "#F0434F", "#FF8A3D", "#F2B94B", "#FFD166",
+        "#A3E635", "#43C78A", "#5EEAD4", "#35C9D6", "#6CB8FF", "#4C8DFF",
+        "#7C6CF0", "#9D8AFF", "#C084FC", "#FF7AC6", "#F4F4F6", "#A9A9B6",
+    ];
+
+    /// <summary>The grid of a colour picker: <paramref name="standard"/>, its default, first.</summary>
+    public static IReadOnlyList<string> Palette(string standard) =>
+        [standard, .. Offered.Where(c => !c.Equals(standard, StringComparison.OrdinalIgnoreCase))];
+
     /// <summary>Run language models on the graphics card, if there is one that can be used.</summary>
     public bool UseGraphicsCard { get; set; } = true;
 
@@ -142,6 +169,7 @@ public sealed class Settings
         TypingWord = WordProblem(TypingWord, CommandWord) is null ? TypingWord.Trim() : DefaultTypingWord;
         if (WordProblem(TypingWord, CommandWord) is not null) CommandWord = DefaultCommandWord;
         ModelKeywords ??= [];
+        ModelColours ??= [];
         VoiceColour = IsColour(VoiceColour) ? VoiceColour.ToUpperInvariant() : DefaultVoiceColour;
         CommandColour = IsColour(CommandColour) ? CommandColour.ToUpperInvariant() : DefaultCommandColour;
         return this;

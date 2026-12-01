@@ -127,50 +127,17 @@ public sealed class SettingsPage : UserControl, IPage
     private void Marker()
     {
         var body = Ui.Section(_left, "Mode colours");
-        Colour(body, "Scribe Mode", ["#35C9D6", "#4C8DFF", "#43C78A", "#9D8AFF"], S.VoiceColour, c => S.VoiceColour = c);
-        Colour(body, "Nova Mode", ["#FF6B61", "#FF5C7A", "#F0434F", "#FF8A3D"], S.CommandColour, c => S.CommandColour = c);
-        body.Children.Add(Ui.Text("The first swatch is the default. Or type any colour as #RRGGBB.", "Hint"));
+        Colour(body, "Scribe Mode", S.VoiceColour, Settings.DefaultVoiceColour, c => S.VoiceColour = c);
+        Colour(body, "Nova Mode", S.CommandColour, Settings.DefaultCommandColour, c => S.CommandColour = c);
     }
 
-    private void Colour(Panel body, string title, string[] offered, string current, Action<string> set)
-    {
-        void Choose(string colour)
+    private void Colour(Panel body, string title, string current, string standard, Action<string> set) =>
+        body.Children.Add(Ui.Row(title, "", ColourPicker.Create(title, current, standard, colour =>
         {
             set(colour);
             Save();
             Refresh();
-        }
-
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
-        foreach (var colour in offered)
-        {
-            var dot = new System.Windows.Shapes.Ellipse
-            {
-                Width = 22,
-                Height = 22,
-                Fill = Overlay.PillWindow.Brush(colour),
-                StrokeThickness = 3,
-            };
-            if (colour == current) dot.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "Text");
-            var swatch = Ui.Button("", () => Choose(colour), "Link");
-            swatch.Content = dot;
-            swatch.Padding = new Thickness(5);
-            System.Windows.Automation.AutomationProperties.SetName(swatch, $"{title} {colour}");
-            row.Children.Add(swatch);
-        }
-
-        var box = new TextBox { Text = current, Width = 100, Margin = new Thickness(12, 0, 0, 0) };
-        System.Windows.Automation.AutomationProperties.SetName(box, title + " colour code");
-        box.LostFocus += (_, _) =>
-        {
-            var value = box.Text.Trim();
-            if (!value.StartsWith('#')) value = "#" + value;
-            if (Settings.IsColour(value) && !value.Equals(current, StringComparison.OrdinalIgnoreCase)) Choose(value.ToUpperInvariant());
-            else box.Text = current;
-        };
-        row.Children.Add(box);
-        body.Children.Add(Ui.Line(new StackPanel { Children = { Ui.Text(title), row } }));
-    }
+        })));
 
     private void Assign(HotkeyKind key)
     {
@@ -371,7 +338,7 @@ public sealed class SettingsPage : UserControl, IPage
         box.ToolTip = "In Nova Mode, say this word and then your request to give it to this model.";
         box.LostFocus += (_, _) =>
         {
-            var value = box.Text.Trim().ToLowerInvariant();
+            var value = box.Text.Trim(); // capitals are kept as typed; hearing it ignores them
             if (value == current) return;
             _keywordNote = value.Length > 0 && S.KeywordProblem(value, pack.Id) is { } problem ? problem : "";
             if (_keywordNote.Length == 0)
@@ -386,7 +353,7 @@ public sealed class SettingsPage : UserControl, IPage
 
         var label = Ui.Text("Keyword", "Hint");
         label.VerticalAlignment = VerticalAlignment.Center;
-        var line = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0), Children = { label, box } };
+        var line = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0), Children = { label, box, DotColour(pack) } };
         var content = row.Child;
         row.Child = null;
         row.Padding = new Thickness(0, 8, 0, 8);
@@ -394,6 +361,20 @@ public sealed class SettingsPage : UserControl, IPage
     }
 
     private string _keywordNote = "";
+
+    // The colour of this model's dot on the marker.
+    private Button DotColour(ModelPack pack)
+    {
+        var picker = ColourPicker.Create(pack.Title + " dot", S.ModelColour(pack.Id), Settings.DefaultModelColour(pack.Id),
+            colour =>
+            {
+                S.ModelColours[pack.Id] = colour;
+                Save();
+                Refresh();
+            });
+        picker.Margin = new Thickness(10, 0, 0, 0);
+        return picker;
+    }
 
     private static string LanguageName(ModelPack pack) =>
         pack == ModelPack.ReasonerLarge ? "Gemma 4 E4B (largest)"
