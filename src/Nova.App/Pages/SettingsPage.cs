@@ -321,6 +321,13 @@ public sealed class SettingsPage : UserControl, IPage
                 ? "Say “it’s too loud”, or describe what to click. Risky guesses ask first."
                 : "Download a model below first.",
             toggle));
+        if (installed.Count > 0)
+            body.Children.Add(Ui.Row("Use the graphics card", "Faster answers. Turn off if they misbehave.",
+                Ui.Switch(S.UseGraphicsCard, "Use the graphics card", v =>
+                {
+                    S.UseGraphicsCard = v;
+                    Save();
+                })));
 
         // With the switch off no model is in use; choosing one turns it on.
         var current = S.EverydayLanguage
@@ -328,14 +335,18 @@ public sealed class SettingsPage : UserControl, IPage
             : null;
         foreach (var pack in ModelPack.Reasoners)
         {
-            body.Children.Add(ModelRow(pack, LanguageName(pack), Cost(pack), pack == current, () =>
+            var row = ModelRow(pack, LanguageName(pack), Cost(pack), pack == current, () =>
             {
                 S.LanguageModel = pack.Id;
                 S.EverydayLanguage = true;
                 Save();
                 Refresh();
-            }));
+            });
+            if (ModelManager.IsInstalled(pack)) AddKeyword((Border)row, pack);
+            body.Children.Add(row);
         }
+
+        if (_keywordNote.Length > 0) body.Children.Add(Ui.Text(_keywordNote, "Hint"));
 
         if (_services.Reasoner.Problem is { } problem)
         {
@@ -347,9 +358,42 @@ public sealed class SettingsPage : UserControl, IPage
         if (_removeNote.Length > 0) body.Children.Add(Ui.Text(_removeNote, "Hint"));
 
         var speech = ModelPack.ChosenRecognizer(S.SpeechModel);
-        _right.Children.Add(MemoryUse.Card(speech, SpeechName(speech), current,
+        _left.Children.Add(MemoryUse.Card(speech, SpeechName(speech), current,
             current is null ? null : LanguageName(current)));
     }
+
+    // Under a model that is here: the word that hands it one request.
+    private void AddKeyword(Border row, ModelPack pack)
+    {
+        var current = S.ModelKeywords.GetValueOrDefault(pack.Id, "");
+        var box = new TextBox { Text = current, Width = 130, Margin = new Thickness(8, 0, 0, 0) };
+        System.Windows.Automation.AutomationProperties.SetName(box, "Keyword for " + pack.Title);
+        box.ToolTip = "In Nova Mode, say this word and then your request to give it to this model.";
+        box.LostFocus += (_, _) =>
+        {
+            var value = box.Text.Trim().ToLowerInvariant();
+            if (value == current) return;
+            _keywordNote = value.Length > 0 && S.KeywordProblem(value, pack.Id) is { } problem ? problem : "";
+            if (_keywordNote.Length == 0)
+            {
+                if (value.Length == 0) S.ModelKeywords.Remove(pack.Id);
+                else S.ModelKeywords[pack.Id] = value;
+                Save();
+            }
+
+            Refresh();
+        };
+
+        var label = Ui.Text("Keyword", "Hint");
+        label.VerticalAlignment = VerticalAlignment.Center;
+        var line = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0), Children = { label, box } };
+        var content = row.Child;
+        row.Child = null;
+        row.Padding = new Thickness(0, 8, 0, 8);
+        row.Child = new StackPanel { Children = { content, line } };
+    }
+
+    private string _keywordNote = "";
 
     private static string LanguageName(ModelPack pack) =>
         pack == ModelPack.ReasonerLarge ? "Gemma 4 E4B (largest)"
@@ -429,7 +473,11 @@ public sealed class SettingsPage : UserControl, IPage
                 var language = ModelPack.Reasoners.Contains(pack);
                 await Task.Run(() =>
                 {
-                    if (language) _services.Reasoner.Unload();
+                    if (language)
+                    {
+                        _services.Reasoner.Unload();
+                        _services.Delegates?.Unload();
+                    }
                     ModelManager.Uninstall(pack);
                 });
                 _removeNote = "";

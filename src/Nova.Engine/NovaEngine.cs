@@ -30,6 +30,9 @@ public sealed record Notice(NoticeKind Kind, string Text, TimeSpan? Duration = n
 
     /// <summary>Listening without the button held, until it is tapped again or the X is clicked.</summary>
     public bool HandsFree { get; init; }
+
+    /// <summary>A language model is switched on, or is being asked: the marker carries a dot.</summary>
+    public bool Model { get; init; }
 }
 
 /// <summary>
@@ -106,6 +109,7 @@ public sealed class NovaEngine : IDisposable
     private readonly DataStore _data;
     private readonly IActionExecutor _executor;
     private readonly ICommandInterpreter? _interpreter;
+    private readonly DelegateModels? _delegates;
     private readonly VoiceSession _session;
     private readonly IMicrophone _mic;
     private readonly BlockingCollection<Job> _jobs = [];
@@ -136,14 +140,15 @@ public sealed class NovaEngine : IDisposable
     public event Action? HelpRequested;
 
     public NovaEngine(DataStore data, IActionExecutor executor, IMicrophone? microphone = null,
-        ICommandInterpreter? interpreter = null)
+        ICommandInterpreter? interpreter = null, DelegateModels? delegates = null)
     {
+        _delegates = delegates;
         _data = data;
         _executor = executor;
         _interpreter = interpreter;
         _mic = microphone ?? new MicCapture();
         _session = new VoiceSession(() => _data.Settings.ToSessionOptions(_interpreter?.Available == true,
-            [.. _data.Personal.Commands]));
+            [.. _data.Personal.Commands], id => _delegates?.Has(id) == true));
         _mic.Samples += OnSamples;
         _mic.Failed += OnMicFailed;
         _data.SettingsChanged += OnSettingsChanged;
@@ -175,16 +180,29 @@ public sealed class NovaEngine : IDisposable
         {
             // No words: the marker's colour and shape say enough while nothing needs reading.
             if (_hold is { } hold)
-                return new Notice(Hearing, "") { NotReady = !hold.Hearing, HandsFree = hold.HandsFree, InCommandMode = CommandMode };
+                return new Notice(Hearing, "")
+                {
+                    NotReady = !hold.Hearing, HandsFree = hold.HandsFree, InCommandMode = CommandMode, Model = ModelOn,
+                };
 
             return Volatile.Read(ref _waiting) > 0
-                ? new Notice(NoticeKind.Working, "") { InCommandMode = CommandMode }
+                ? new Notice(NoticeKind.Working, _asking ?? "")
+                {
+                    InCommandMode = CommandMode, Model = _asking is not null || ModelOn,
+                }
                 : null;
         }
     }
 
     // What becomes of what is being said right now.
     private NoticeKind Hearing => CommandMode && !_session.AwaitingText ? NoticeKind.Command : NoticeKind.Listening;
+
+    // What the marker says while a language model is working something out.
+    private volatile string? _asking;
+
+    // Everyday phrasing is on, or a keyword has been said and its request is awaited.
+    private bool ModelOn => CommandMode && !_session.AwaitingText &&
+        (_session.AwaitingRequest || _data.Settings.EverydayLanguage && _interpreter is { Available: true });
 
     /// <summary>A standing problem to show, such as a missing microphone; null when all is well.</summary>
     public string? Problem { get; private set; }
@@ -391,7 +409,7 @@ public sealed class NovaEngine : IDisposable
 
         // Said before the microphone is opened, which can itself take a moment.
         _noticeStays = true;
-        Notified?.Invoke(new Notice(Hearing, "") { NotReady = true, InCommandMode = CommandMode });
+        Notified?.Invoke(new Notice(Hearing, "") { NotReady = true, InCommandMode = CommandMode, Model = ModelOn });
 
         if (!TryOpenMic())
         {
@@ -801,6 +819,15 @@ public sealed class NovaEngine : IDisposable
             case OutcomeKind.NeedsInterpretation:
                 Interpret(outcome, heard, duration);
                 return;
+            case OutcomeKind.AwaitingRequest:
+                // Starting it now saves waiting once the request has been said.
+                _delegates?.Prepare(outcome.Model!);
+                Cue(Chime.Heard);
+                Notify(Hearing, "", Talking ? null : 4);
+                return;
+            case OutcomeKind.Delegate:
+                Delegate(outcome, heard, duration);
+                return;
             case OutcomeKind.Run:
                 Run(outcome.Actions, heard, duration, confirmed: outcome.Message == "Confirmed", retryPhrase: outcome.Phrase);
                 return;
@@ -842,10 +869,45 @@ public sealed class NovaEngine : IDisposable
             NotUnderstood(phrase);
     }
 
+    // A keyword was said: only the model it belongs to is asked.
+    private void Delegate(Outcome outcome, string heard, TimeSpan duration)
+    {
+        var (id, phrase) = (outcome.Model!, outcome.Phrase!);
+        if (_delegates?.For(id) is not { } model)
+        {
+            NotUnderstood(phrase);
+            return;
+        }
+
+        var name = _delegates.Name(id);
+        var reply = Ask(model, phrase, _delegates.Loaded(id) ? $"Asking {name}" : $"Starting {name}…");
+        if (!model.Available) Notify(NoticeKind.Error, $"{name} could not be started", 3.5);
+        else if (!IntentCode.TryParse(reply, phrase, out var actions)) NotUnderstood(phrase);
+        else
+        {
+            // The same model finds anything on screen that the request only describes.
+            using (_delegates.Choosing(model)) Guess(actions, reply!, heard, duration);
+        }
+    }
+
+    // Asks, with the marker saying which model for as long as it takes.
+    private string? Ask(ICommandInterpreter model, string phrase, string saying)
+    {
+        _asking = saying;
+        try
+        {
+            Notify(NoticeKind.Working, saying, null);
+            return model.Interpret(phrase, Patience);
+        }
+        finally
+        {
+            _asking = null;
+        }
+    }
+
     private bool AskModel(string phrase, out string code, out List<VoiceAction> actions)
     {
-        Notify(NoticeKind.Working, "", null); // thinking
-        var reply = _interpreter?.Interpret(phrase, Patience);
+        var reply = _interpreter is null ? null : Ask(_interpreter, phrase, $"Asking {_interpreter.Name}");
         code = reply ?? "";
         return IntentCode.TryParse(reply, phrase, out actions);
     }
@@ -1015,6 +1077,12 @@ public sealed class NovaEngine : IDisposable
         {
             InCommandMode = CommandMode,
             HandsFree = HandsFree,
+            Model = kind switch
+            {
+                NoticeKind.Command => ModelOn,
+                NoticeKind.Working => _asking is not null || ModelOn,
+                _ => false,
+            },
         });
     }
 
@@ -1065,5 +1133,6 @@ public sealed class NovaEngine : IDisposable
 
         _recognizer?.Dispose();
         _interpreter?.Dispose();
+        _delegates?.Dispose();
     }
 }

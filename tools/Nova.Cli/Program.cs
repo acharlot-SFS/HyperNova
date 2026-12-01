@@ -13,6 +13,7 @@ return args.FirstOrDefault() switch
     "think" => args.Length > 1 ? await Reasoning.Think(args[1..]) : Usage(),
     "choose" => args.Length > 1 ? await Choosing.Run(args[1]) : Usage(),
     "report" => args.Length > 2 ? await Report.Write(args[1], args[2..]) : Usage(),
+    "bench" => Bench.Run(),
     "eval" => args.Length > 1
         ? await Reasoning.Evaluate(args[1], args.Length > 2 && int.TryParse(args[2], out var t) ? t : null,
             !args.Contains("--quiet"))
@@ -32,6 +33,7 @@ static int Usage()
           e2e                        type and click for real, inside a test window only
           live <folder>              run the whole engine on test recordings (scripts\make-test-audio.ps1)
           think "<request>"...       what the on-device model makes of a request
+          bench                      time each language model on the CPU and the graphics card
           eval <file.tsv> [threads]  score the model against acceptable answers
           report <out.md> <tsv>...   list every request, what Nova would do, and pass or fail
         """);

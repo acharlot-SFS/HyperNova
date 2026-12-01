@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using System.Text.RegularExpressions;
 using LLama;
 using LLama.Common;
 using LLama.Native;
@@ -12,6 +13,9 @@ namespace Nova.Engine.Reasoning;
 /// <summary>Works out which command a request means.</summary>
 public interface ICommandInterpreter : IDisposable
 {
+    /// <summary>What to call it on the marker.</summary>
+    string Name => "the model";
+
     /// <summary>The model is downloaded and has not failed to load.</summary>
     bool Available { get; }
 
@@ -33,8 +37,8 @@ public interface IItemChooser
 }
 
 /// <summary>
-/// A language model running inside this process on the CPU. No server,
-/// no network. The model reads the instructions once; each request then only costs the
+/// A language model running inside this process, on the graphics card where there is one that
+/// can be used and otherwise on the CPU. No server, no network. The model reads the instructions once; each request then only costs the
 /// handful of words that were said and the few the model replies with.
 /// </summary>
 public sealed class LocalReasoner : ICommandInterpreter, IItemChooser
@@ -69,16 +73,40 @@ public sealed class LocalReasoner : ICommandInterpreter, IItemChooser
     static LocalReasoner()
     {
         // llama.cpp prints pages of detail to the console otherwise. Must be set before it loads.
-        try { NativeLibraryConfig.All.WithLogCallback((level, message) => { }); }
+        // The one thing kept from it is the name of the graphics card it found.
+        try
+        {
+            NativeLibraryConfig.All.WithLogCallback((level, message) =>
+            {
+                if (GraphicsLine.Match(message) is { Success: true } found) Graphics ??= found.Groups[1].Value.Trim();
+            });
+        }
         catch (InvalidOperationException) { }
     }
+
+    // "ggml_vulkan: 0 = AMD Radeon(TM) 880M Graphics (AMD proprietary driver) | uma: 1 | ..."
+    private static readonly Regex GraphicsLine = new(@"ggml_vulkan: 0 = (.+?) \(", RegexOptions.Compiled);
+
+    // Set once the graphics card has failed, so it is not tried again until Nova restarts.
+    private static volatile bool _graphicsFailed;
+
+    /// <summary>The graphics card llama.cpp found, once a model has been loaded; null if none.</summary>
+    public static string? Graphics { get; private set; }
+
+    private readonly Func<bool> _useGraphics;
+
+    /// <summary>Whether the loaded model is on the graphics card.</summary>
+    public bool OnGraphics { get; private set; }
+
+    private bool _loadedForGraphics; // what was asked for when it was loaded
 
     private readonly Func<ModelPack> _selected;
     private ModelPack? _loadedPack;
     private (ModelPack Pack, string Message)? _failure;
 
-    public LocalReasoner(Func<ModelPack>? model = null, int? threads = null)
+    public LocalReasoner(Func<ModelPack>? model = null, int? threads = null, Func<bool>? useGraphics = null)
     {
+        _useGraphics = useGraphics ?? (static () => true);
         _selected = model ?? (() => ModelPack.Reasoner);
         // Half the logical processors is roughly the physical core count; more only adds contention.
         _threads = threads ?? Math.Clamp(Environment.ProcessorCount / 2, 1, 8);
@@ -86,6 +114,8 @@ public sealed class LocalReasoner : ICommandInterpreter, IItemChooser
 
     /// <summary>The model chosen to be used.</summary>
     public ModelPack Model => _selected();
+
+    public string Name => Model.ShortName;
 
     // Bigger models are given longer before Nova gives up on them.
     private double Slowness => _loadedPack is { } pack && pack.Id != ModelPack.Reasoner.Id ? 2 : 1;
@@ -112,19 +142,44 @@ public sealed class LocalReasoner : ICommandInterpreter, IItemChooser
     private bool Load()
     {
         var pack = Model;
-        if (_context is not null && _loadedPack?.Id == pack.Id) return true;
-        Release(); // a different model was chosen
+        var graphics = _useGraphics() && !_graphicsFailed;
+        if (_context is not null && _loadedPack?.Id == pack.Id && _loadedForGraphics == graphics) return true;
+        Release(); // a different model, or a different processor, was chosen
         if (!Available) return false;
+        if (graphics)
+        {
+            try
+            {
+                if (NativeApi.llama_supports_gpu_offload() && TryLoad(pack, graphics: true)) return true;
+            }
+            catch (Exception e)
+            {
+                Log.Error("Loading the language model on the graphics card", e);
+                _graphicsFailed = true;
+                Release();
+            }
+        }
+
+        var loaded = TryLoad(pack, graphics: false);
+        _loadedForGraphics = graphics; // so a card that cannot be used is not retried every request
+        return loaded;
+    }
+
+    private ModelParams Parameters(ModelPack pack, int contextSize, bool graphics) => new(ModelManager.FileOf(pack))
+    {
+        ContextSize = (uint)contextSize,
+        GpuLayerCount = graphics ? 999 : 0,
+        Threads = _threads,
+        BatchThreads = _threads,
+        BatchSize = 512,
+    };
+
+    // On the graphics card a failure is thrown, for the caller to try the CPU instead.
+    private bool TryLoad(ModelPack pack, bool graphics)
+    {
         try
         {
-            var parameters = new ModelParams(ModelManager.FileOf(pack))
-            {
-                ContextSize = ContextSize,
-                GpuLayerCount = 0,
-                Threads = _threads,
-                BatchThreads = _threads,
-                BatchSize = 512,
-            };
+            var parameters = Parameters(pack, ContextSize, graphics);
             _weights = LLamaWeights.LoadFromFile(parameters);
             var context = _weights.CreateContext(parameters);
 
@@ -144,9 +199,10 @@ public sealed class LocalReasoner : ICommandInterpreter, IItemChooser
             _context = context;
             _loadedPack = pack;
             _failure = null;
+            OnGraphics = _loadedForGraphics = graphics;
             return true;
         }
-        catch (Exception e)
+        catch (Exception e) when (!graphics)
         {
             // Includes Windows refusing to load the native library.
             Log.Error("Loading the language model", e);
@@ -219,14 +275,7 @@ public sealed class LocalReasoner : ICommandInterpreter, IItemChooser
             var timer = Stopwatch.StartNew();
             try
             {
-                var parameters = new ModelParams(ModelManager.FileOf(_loadedPack!))
-                {
-                    ContextSize = ChoosingContextSize,
-                    GpuLayerCount = 0,
-                    Threads = _threads,
-                    BatchThreads = _threads,
-                    BatchSize = 512,
-                };
+                var parameters = Parameters(_loadedPack!, ChoosingContextSize, OnGraphics);
                 // Its own context, so the command instructions stay read and ready.
                 var context = _choosing ??= _weights!.CreateContext(parameters);
                 context.NativeHandle.MemoryClear(true);
@@ -324,6 +373,7 @@ public sealed class LocalReasoner : ICommandInterpreter, IItemChooser
         _weights?.Dispose();
         _weights = null;
         _loadedPack = null;
+        OnGraphics = false;
     }
 
     public void Dispose()

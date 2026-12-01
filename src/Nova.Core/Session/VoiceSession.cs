@@ -3,8 +3,13 @@ using Nova.Core.Commands;
 
 namespace Nova.Core.Session;
 
+/// <summary>A word that hands the request after it to one particular language model.</summary>
+public sealed record ModelKeyword(string Word, string Model);
+
 public sealed class SessionOptions
 {
+    public IReadOnlyList<ModelKeyword> Keywords { get; init; } = [];
+
     /// <summary>Said to switch from typing to commands.</summary>
     public string CommandWord { get; init; } = "Nova";
 
@@ -55,12 +60,21 @@ public enum OutcomeKind
 
     /// <summary>"It" or "that again" with nothing to refer to; <see cref="Outcome.Message"/> says so.</summary>
     Unclear,
+
+    /// <summary>A model's keyword was said on its own: the next sentence is its request.</summary>
+    AwaitingRequest,
+
+    /// <summary><see cref="Outcome.Phrase"/> is for the model <see cref="Outcome.Model"/> to work out.</summary>
+    Delegate,
 }
 
 public sealed record Outcome(OutcomeKind Kind, IReadOnlyList<VoiceAction> Actions, string Message = "")
 {
     /// <summary>The words that were said.</summary>
     public string? Phrase { get; init; }
+
+    /// <summary>The language model a keyword asked for.</summary>
+    public string? Model { get; init; }
 
     public static readonly Outcome Ignored = new(OutcomeKind.Ignored, []);
 }
@@ -86,7 +100,19 @@ public sealed partial class VoiceSession(Func<SessionOptions> options, TimeProvi
     // When a bare "type" was said, while its sentence is still awaited.
     private DateTimeOffset? _typeSaid;
 
+    // When a keyword was said on its own, and whose it was, while its request is still awaited.
+    private (string Model, DateTimeOffset At)? _keywordSaid;
+
     public bool CommandMode => _commandMode;
+
+    /// <summary>True after a keyword said alone, while its request is awaited.</summary>
+    public bool AwaitingRequest
+    {
+        get
+        {
+            lock (_gate) return _keywordSaid is { } asked && _clock.GetUtcNow() <= asked.At + options().TypeWindow;
+        }
+    }
 
     public bool Asking
     {
@@ -112,6 +138,7 @@ public sealed partial class VoiceSession(Func<SessionOptions> options, TimeProvi
             _commandMode = on;
             _pending = [];
             _typeSaid = null;
+            _keywordSaid = null;
         }
 
         _recent.Forget();
@@ -124,6 +151,7 @@ public sealed partial class VoiceSession(Func<SessionOptions> options, TimeProvi
         {
             _pending = [];
             _typeSaid = null;
+            _keywordSaid = null;
         }
 
         _recent.Forget();
@@ -150,8 +178,14 @@ public sealed partial class VoiceSession(Func<SessionOptions> options, TimeProvi
     // True if the utterance begins with the command word; `rest` is what follows it.
     private bool StripCommandWord(string text, out string rest)
     {
+        return StripWord(text, options().CommandWord, out rest);
+    }
+
+    // True if the text begins with `spoken`; `rest` is what follows it.
+    private static bool StripWord(string text, string spoken, out string rest)
+    {
         rest = "";
-        var word = CommandParser.Normalize(options().CommandWord);
+        var word = CommandParser.Normalize(spoken);
         if (word.Length == 0) return false;
 
         // The recogniser does not always spell Nova's name the same way.
@@ -188,6 +222,7 @@ public sealed partial class VoiceSession(Func<SessionOptions> options, TimeProvi
             var when = startedAt ?? _clock.GetUtcNow();
             if (when > _askedAt + o.ConfirmationWindow) _pending = [];
             if (_typeSaid is { } said && when > said + o.TypeWindow) _typeSaid = null;
+            if (_keywordSaid is { } asked && when > asked.At + o.TypeWindow) _keywordSaid = null;
 
             var whole = LeadingNoise().Replace(transcript.Trim(), "");
             // The switch back happens only for its word alone.
@@ -207,6 +242,15 @@ public sealed partial class VoiceSession(Func<SessionOptions> options, TimeProvi
                     : new Outcome(OutcomeKind.Run, DictationActions(whole));
             }
 
+            // After a bare keyword, whatever comes next is that model's request.
+            if (_keywordSaid is { } waiting)
+            {
+                _keywordSaid = null;
+                return Abandon().IsMatch(normalized)
+                    ? new Outcome(OutcomeKind.Cancelled, [], "Cancelled")
+                    : new Outcome(OutcomeKind.Delegate, []) { Phrase = text.Trim(), Model = waiting.Model };
+            }
+
             if (_pending.Count > 0)
             {
                 if (Yes().IsMatch(normalized))
@@ -221,6 +265,16 @@ public sealed partial class VoiceSession(Func<SessionOptions> options, TimeProvi
                 _pending = [];
                 if (No().IsMatch(normalized)) return new Outcome(OutcomeKind.Cancelled, [], "Cancelled");
                 // Something else was asked for instead.
+            }
+
+            // The longest first, so "gemma big" is not read as "gemma" asking for "big".
+            foreach (var keyword in o.Keywords.OrderByDescending(k => k.Word.Length))
+            {
+                if (!StripWord(text, keyword.Word, out var request)) continue;
+                if (CommandParser.Normalize(request).Length > 0)
+                    return new Outcome(OutcomeKind.Delegate, []) { Phrase = request.Trim(), Model = keyword.Model };
+                _keywordSaid = (keyword.Model, when);
+                return new Outcome(OutcomeKind.AwaitingRequest, []) { Model = keyword.Model };
             }
 
             if (CustomCommands.Find(o.Custom, text) is { } custom)
@@ -265,6 +319,7 @@ public sealed partial class VoiceSession(Func<SessionOptions> options, TimeProvi
         _commandMode = false;
         _pending = [];
         _typeSaid = null;
+        _keywordSaid = null;
         _recent.Forget();
         return new Outcome(OutcomeKind.BackToTyping, []);
     }

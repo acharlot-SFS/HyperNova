@@ -79,6 +79,9 @@ public sealed record ModelPack(
 
     public static ModelPack ReasonerById(string? id) => Reasoners.FirstOrDefault(p => p.Id == id) ?? Reasoner;
 
+    /// <summary>The title's first word: "Gemma", "Qwen3.5".</summary>
+    public string ShortName => Title.Split(' ')[0];
+
     /// <summary>For a language model, how it expects its prompts.</summary>
     public ChatFormat Chat { get; init; }
 

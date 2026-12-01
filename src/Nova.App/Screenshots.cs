@@ -33,6 +33,7 @@ internal static class Screenshots
             using var engine = new NovaEngine(data, new ActionExecutor(new AppCatalog(), () => true), interpreter: reasoner);
             // Loading on a worker thread: waiting for it here would otherwise deadlock the UI thread.
             if (NovaEngine.ModelsInstalled(data.Settings)) Task.Run(engine.LoadAsync).GetAwaiter().GetResult();
+            data.Settings.ModelKeywords["reasoner-gemma4-e4b"] = "gemma";
             var services = new AppServices(data, engine, reasoner);
 
             foreach (var theme in new[] { AppTheme.Light, AppTheme.Dark })
@@ -96,6 +97,8 @@ internal static class Screenshots
                          new Notice(NoticeKind.Question, "Press “Send” in Outlook? Say “yes” or “no”."),
                          new Notice(NoticeKind.Success, "Typed"),
                          new Notice(NoticeKind.Error, "Can't open the microphone"),
+                         new Notice(NoticeKind.Command, "") { Model = true },
+                         new Notice(NoticeKind.Working, "Asking Gemma") { InCommandMode = true, Model = true },
                      })
             {
                 pill.ShowNow(notice);

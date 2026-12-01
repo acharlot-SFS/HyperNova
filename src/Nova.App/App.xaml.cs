@@ -66,11 +66,13 @@ public partial class App : Application
             var chosen = ModelPack.ReasonerById(data.Settings.LanguageModel);
             return ModelManager.IsInstalled(chosen) ? chosen
                 : ModelPack.Reasoners.FirstOrDefault(ModelManager.IsInstalled) ?? ModelPack.Reasoner;
-        });
+        }, useGraphics: () => data.Settings.UseGraphicsCard);
+        var delegates = new DelegateModels(reasoner, () => data.Settings.EverydayLanguage,
+            () => data.Settings.UseGraphicsCard);
         var executor = new ActionExecutor(catalog, () => data.Settings.ConfirmDestructive,
-            () => data.Settings.EverydayLanguage && reasoner.Available ? reasoner : null);
-        var engine = new NovaEngine(data, executor, interpreter: reasoner);
-        _services = new AppServices(data, engine, reasoner);
+            () => delegates.Chooser ?? (data.Settings.EverydayLanguage && reasoner.Available ? reasoner : null));
+        var engine = new NovaEngine(data, executor, interpreter: reasoner, delegates: delegates);
+        _services = new AppServices(data, engine, reasoner, delegates);
 
         _pill = new PillWindow
         {

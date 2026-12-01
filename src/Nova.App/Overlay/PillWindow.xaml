@@ -23,10 +23,15 @@
                             <RotateTransform x:Name="Turn" CenterX="24" CenterY="24" />
                         </Path.RenderTransform>
                     </Path>
+                    <!-- A language model is switched on, or being asked. -->
+                    <Ellipse x:Name="ModelDot" Canvas.Left="31" Canvas.Top="-5" Width="22" Height="22"
+                             Fill="#9D8AFF" Stroke="#1B1B20" StrokeThickness="3" Visibility="Collapsed" />
                 </Canvas>
             </Viewbox>
             <!-- Lines that follow the voice. -->
             <StackPanel x:Name="Bars" Orientation="Horizontal" Margin="8,0,0,0" Height="18" UseLayoutRounding="False" Visibility="Collapsed" />
+            <Rectangle x:Name="ModelRule" Width="1" Height="14" Fill="#4A4C55" Margin="8,0,0,0"
+                       VerticalAlignment="Center" Visibility="Collapsed" />
             <TextBlock x:Name="Message" Margin="8,0,0,0" VerticalAlignment="Center" Foreground="#F4F4F6"
                        FontSize="12" MaxWidth="520" TextWrapping="Wrap" />
             <!-- Hands-free only: a divider, and the button that ends it. -->

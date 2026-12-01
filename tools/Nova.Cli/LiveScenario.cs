@@ -5,6 +5,7 @@ using Nova.Core.Input;
 using Nova.Engine;
 using Nova.Engine.Audio;
 using Nova.Engine.Reasoning;
+using Nova.Engine.Speech;
 
 namespace Nova.Cli;
 
@@ -74,7 +75,7 @@ internal static class LiveScenario
     public static async Task<int> Run(string audioFolder)
     {
         string[] needed = ["messy", "mode", "tab", "scroll", "type", "type_move", "scribe", "mode_tab", "mention", "start_day",
-            "loud", "done_window", "no", "yes", "joke"];
+            "loud", "done_window", "no", "yes", "joke", "keyword", "keyword_alone"];
         var missing = needed.Where(n => !File.Exists(Path.Combine(audioFolder, n + ".wav"))).ToList();
         if (missing.Count > 0)
         {
@@ -98,7 +99,8 @@ internal static class LiveScenario
             var executor = new RecordingExecutor();
             var notices = new ConcurrentQueue<string>();
             using var reasoner = new LocalReasoner(Reasoning.Selected);
-            using var engine = new NovaEngine(data, executor, mic, reasoner.Installed ? reasoner : null);
+            using var delegates = new DelegateModels(reasoner, () => data.Settings.EverydayLanguage);
+            using var engine = new NovaEngine(data, executor, mic, reasoner.Installed ? reasoner : null, delegates);
             engine.Notified += n => notices.Enqueue(n.Text);
             var notReady = new ConcurrentQueue<bool>();
             engine.Notified += n => notReady.Enqueue(n.NotReady);
@@ -391,6 +393,42 @@ internal static class LiveScenario
                 Check("while “yes” closes it", Logged("DO    Close window"), Log());
                 Say("joke");
                 Check("a request it cannot do does nothing", executor.Log.Count == 0 && Noticed("Didn't understand"), Log());
+            }
+
+            // A keyword hands a request to its own model, even with everyday phrasing off.
+            var asked = ModelPack.Reasoners.LastOrDefault(ModelManager.IsInstalled);
+            if (asked is null)
+            {
+                Console.WriteLine("skip  keywords (no language model is downloaded)");
+            }
+            else
+            {
+                data.Settings.EverydayLanguage = false;
+                data.Settings.ModelKeywords[asked.Id] = "gemma";
+                engine.SetCommandMode(true);
+
+                var marks = new ConcurrentQueue<Notice>();
+                engine.Notified += marks.Enqueue;
+                Check("with everyday phrasing off, the marker has no dot", engine.Resting is null && !marks.Any(n => n.Model));
+
+                Fresh();
+                var waited = System.Diagnostics.Stopwatch.StartNew();
+                Hold("keyword");
+                Check($"a keyword asks {asked.Title}", Eventually(() => Logged("DO    Volume down"), 120), Log());
+                Console.WriteLine($"      first request, starting the model: {waited.Elapsed.TotalSeconds:0.0} s");
+                Check("the marker names the model being asked, with its dot",
+                    marks.Any(n => n is { Kind: NoticeKind.Working, Model: true } && n.Text.Contains(asked.ShortName)),
+                    string.Join(" / ", marks.Select(n => $"{n.Kind} {n.Model} {n.Text}")));
+
+                Fresh();
+                waited.Restart();
+                Hold("keyword");
+                Check("and again once it is running", Eventually(() => Logged("DO    Volume down"), 60), Log());
+                Console.WriteLine($"      second request: {waited.Elapsed.TotalSeconds:0.0} s");
+
+                Fresh();
+                Hold("keyword_alone", "loud");
+                Check("a keyword said alone takes the next sentence", Eventually(() => Logged("DO    Volume down"), 60), Log());
             }
 
             Check("nothing leaves the mic open at the end", !mic.IsOpen);

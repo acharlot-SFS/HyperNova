@@ -8,7 +8,8 @@ using Nova.Engine.Reasoning;
 namespace Nova.App;
 
 /// <summary>What the pages work with.</summary>
-public sealed record AppServices(DataStore Data, NovaEngine Engine, LocalReasoner Reasoner)
+public sealed record AppServices(DataStore Data, NovaEngine Engine, LocalReasoner Reasoner,
+    DelegateModels? Delegates = null)
 {
     public Settings Settings => Data.Settings;
 

@@ -53,7 +53,7 @@ public partial class PillWindow : Window
     private Notice? _next; // waiting for the spin to have been seen
     private double _spinSince;
     private bool _leaving;
-    private (NoticeKind, string, bool, bool) _look;
+    private (NoticeKind, string, bool, bool, bool) _look;
     private bool _resting;
     private string _screen = "";
     private readonly DispatcherTimer _pulse = new() { Interval = TimeSpan.FromMilliseconds(250) };
@@ -318,7 +318,7 @@ public partial class PillWindow : Window
         var working = notice.Kind == NoticeKind.Working;
         Mark.Data = notice.Kind == NoticeKind.Error ? Logo.Warning : working ? Logo.Middle : Logo.Shape;
         var appearing = !IsVisible || _leaving;
-        var look = (notice.Kind, notice.Text, working && notice.InCommandMode, notice.HandsFree);
+        var look = (notice.Kind, notice.Text, working && notice.InCommandMode, notice.HandsFree, notice.Model);
         // Becoming ready is not a change of size, so it is shown at once, without a fade.
         var changed = appearing || look != _look;
         _look = look;
@@ -336,6 +336,10 @@ public partial class PillWindow : Window
         var quiet = notice.Text.Length == 0;
         Message.Text = notice.Text;
         Message.Visibility = quiet ? Visibility.Collapsed : Visibility.Visible;
+
+        ModelDot.Visibility = notice.Model ? Visibility.Visible : Visibility.Collapsed;
+        // "Asking Gemma" is set off from the turning ring.
+        ModelRule.Visibility = notice.Model && working && !quiet ? Visibility.Visible : Visibility.Collapsed;
 
         // The lines follow the voice in both modes; the colour says which one this is.
         var listening = quiet && notice.Kind is NoticeKind.Listening or NoticeKind.Command;

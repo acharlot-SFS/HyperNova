@@ -32,10 +32,12 @@ internal static class MemoryUse
         var (card, body) = Ui.Titled("Estimated RAM use");
 
         var installed = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 1_073_741_824.0;
-        body.Children.Add(Ui.Text($"About {Size(total)}", "PageTitle"));
+        // On one line, so the card fits under the speech models.
+        var amount = Ui.Text($"About {Size(total)}", "PageTitle");
         var share = Ui.Text($"of this computer’s {installed:0} GB", "Hint");
-        share.Margin = new Thickness(0, 0, 0, 6);
-        body.Children.Add(share);
+        share.VerticalAlignment = VerticalAlignment.Bottom;
+        share.Margin = new Thickness(10, 0, 0, 4);
+        body.Children.Add(new WrapPanel { Margin = new Thickness(0, 0, 0, 6), Children = { amount, share } });
 
         body.Children.Add(Part("Nova and its speech model", speechName, Size(Speech(speech))));
         body.Children.Add(language is null
@@ -43,8 +45,8 @@ internal static class MemoryUse
             : Part("Everyday language", languageName!, "+ " + Size(Language(language))));
 
         var notes = language is null
-            ? "Very long dictation takes more for half a minute."
-            : $"About {Size(Speech(speech))} until you first use Nova Mode. Very long dictation takes more for half a minute.";
+            ? "Very long dictation takes more for a while."
+            : $"About {Size(Speech(speech))} until you first use Nova Mode.";
         var note = Ui.Text(notes, "Hint");
         note.Margin = new Thickness(0, 6, 0, 0);
         body.Children.Add(note);

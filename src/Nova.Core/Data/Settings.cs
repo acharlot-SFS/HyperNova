@@ -64,6 +64,14 @@ public sealed class Settings
     /// <summary>Which language model works out everyday phrasing.</summary>
     public string LanguageModel { get; set; } = "reasoner";
 
+    /// <summary>
+    /// For each language model, by id, the word that hands one request to it in Nova Mode.
+    /// </summary>
+    public Dictionary<string, string> ModelKeywords { get; set; } = [];
+
+    /// <summary>Run language models on the graphics card, if there is one that can be used.</summary>
+    public bool UseGraphicsCard { get; set; } = true;
+
     // Text
     public CleanupLevel Cleanup { get; set; } = CleanupLevel.Full;
 
@@ -77,8 +85,12 @@ public sealed class Settings
     public bool LaunchAtStartup { get; set; }
     public bool OnboardingDone { get; set; }
 
-    public SessionOptions ToSessionOptions(bool canInterpret = false, IReadOnlyList<CustomCommand>? custom = null) => new()
+    /// <param name="usable">Which models are here to be asked; keywords for the others are ignored.</param>
+    public SessionOptions ToSessionOptions(bool canInterpret = false, IReadOnlyList<CustomCommand>? custom = null,
+        Func<string, bool>? usable = null) => new()
     {
+        Keywords = [.. ModelKeywords.Where(k => k.Value.Length > 0 && usable?.Invoke(k.Key) == true)
+            .Select(k => new ModelKeyword(k.Value, k.Key))],
         Interpret = EverydayLanguage && canInterpret,
         CommandWord = CommandWord,
         TypingWord = TypingWord,
@@ -100,6 +112,24 @@ public sealed class Settings
         return words == CommandParser.Normalize(other ?? "") ? "The two switching words must differ." : null;
     }
 
+    // Words that begin everyday requests, which a keyword would take over.
+    private static readonly HashSet<string> Taken =
+        ["open", "close", "switch", "press", "click", "scroll", "type", "send", "search", "yes", "cancel", "never mind"];
+
+    /// <summary>Null if <paramref name="word"/> can be the keyword of the model <paramref name="model"/>.</summary>
+    public string? KeywordProblem(string? word, string model)
+    {
+        var words = CommandParser.Normalize(word ?? "");
+        if (WordProblem(word) is { } problem) return problem;
+        if (words == CommandParser.Normalize(CommandWord) || words == CommandParser.Normalize(TypingWord))
+            return "That word already switches modes.";
+        if (Taken.Contains(words.Split(' ')[0]) || CommandParser.TryParse(words, new ParserOptions(), out _))
+            return "That is already part of a command, so pick something else.";
+        return ModelKeywords.Any(k => k.Key != model && CommandParser.Normalize(k.Value) == words)
+            ? "Each model needs its own keyword."
+            : null;
+    }
+
     /// <summary>True for "#RRGGBB".</summary>
     public static bool IsColour(string? text) =>
         text is { Length: 7 } && text[0] == '#' && text.Skip(1).All(char.IsAsciiHexDigit);
@@ -111,6 +141,7 @@ public sealed class Settings
         CommandWord = WordProblem(CommandWord) is null ? CommandWord.Trim() : DefaultCommandWord;
         TypingWord = WordProblem(TypingWord, CommandWord) is null ? TypingWord.Trim() : DefaultTypingWord;
         if (WordProblem(TypingWord, CommandWord) is not null) CommandWord = DefaultCommandWord;
+        ModelKeywords ??= [];
         VoiceColour = IsColour(VoiceColour) ? VoiceColour.ToUpperInvariant() : DefaultVoiceColour;
         CommandColour = IsColour(CommandColour) ? CommandColour.ToUpperInvariant() : DefaultCommandColour;
         return this;
