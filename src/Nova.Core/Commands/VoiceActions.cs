@@ -110,7 +110,11 @@ public sealed record ScratchLast : VoiceAction
 /// <param name="Guessed">
 /// True when the phrase matched no command and is only assumed to name something on screen.
 /// </param>
-public sealed record ClickByName(string Name, bool Guessed = false) : VoiceAction
+/// <param name="ByMeaning">
+/// The name is a whole request, such as what the speaker is trying to do: the model decides what it
+/// means, and only a label said word for word is taken without asking it.
+/// </param>
+public sealed record ClickByName(string Name, bool Guessed = false, bool ByMeaning = false) : VoiceAction
 {
     public override string Describe() => "Press “" + Name + "”";
 }

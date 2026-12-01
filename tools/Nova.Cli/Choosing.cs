@@ -4,7 +4,10 @@ using Nova.Engine.Reasoning;
 
 namespace Nova.Cli;
 
-/// <summary>Scores "which thing do you mean" on a made-up screen. Nothing is pressed.</summary>
+/// <summary>
+/// Scores which thing on a made-up screen is meant, as for "on the screen, …". Set NOVA_BUSY to a number to add that many unrelated links.
+/// Nothing is pressed.
+/// </summary>
 internal static class Choosing
 {
     private static readonly ScreenItem[] Screen =
@@ -28,24 +31,22 @@ internal static class Choosing
             return 1;
         }
 
+        var busy = int.TryParse(Environment.GetEnvironmentVariable("NOVA_BUSY"), out var count) ? count : 0;
+        string[] topics = ["Local news", "Garden tips", "Match report", "Film review", "Travel guide", "Opinion", "Podcast", "Gallery"];
+        ScreenItem[] page = [.. Enumerable.Range(1, busy).Select(i => new ScreenItem($"{topics[i % topics.Length]} {i}", "link")), .. Screen];
         int total = 0, passed = 0, wrong = 0;
         var times = new List<long>();
         foreach (var line in File.ReadAllLines(file).Where(l => l.Length > 0 && !l.StartsWith('#')))
         {
             var parts = line.Split('\t');
             var timer = Stopwatch.StartNew();
-            var match = ScreenMatcher.Match(parts[0], Screen);
-            var index = match.Sure;
-            var by = "words";
-            if (index is null)
-            {
-                by = "model";
-                var lines = match.Shortlist.Select(i => Screen[i].Name).ToList();
-                index = reasoner.Choose(parts[0], lines, TimeSpan.FromSeconds(30)) is { } c ? match.Shortlist[c] : null;
-            }
+            // As for "on the screen, …": only what can be seen is considered.
+            var index = ScreenMatcher.ByMeaning(parts[0], page,
+                list => reasoner.Choose(parts[0], list, TimeSpan.FromSeconds(30)));
+            var by = "screen";
+            var got = index is { } n ? page[n].Name : "none";
 
             times.Add(timer.ElapsedMilliseconds);
-            var got = index is { } n ? Screen[n].Name : "none";
             total++;
             if (got == parts[1]) passed++;
             else if (got != "none") wrong++;

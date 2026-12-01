@@ -832,6 +832,13 @@ public sealed class NovaEngine : IDisposable
                 Cue(Chime.Heard);
                 Notify(Hearing, "", Talking ? null : 4);
                 return;
+            case OutcomeKind.OnScreen:
+                PressOnScreen(outcome, heard, duration);
+                return;
+            case OutcomeKind.AwaitingScreen:
+                Cue(Chime.Heard);
+                Notify(Hearing, "", Talking ? null : 4);
+                return;
             case OutcomeKind.ModelOff:
                 // The marker losing its dot says it was heard.
                 Cue(Chime.Heard);
@@ -864,23 +871,24 @@ public sealed class NovaEngine : IDisposable
     private void NotUnderstood(string phrase) =>
         Notify(NoticeKind.Warning, $"Didn't understand “{Trim(phrase.TrimEnd('.', '!', '?'))}”", 3.5);
 
-    // Everyday wording: something on screen with that name, then the model. Nothing is
-    // remembered: a guess that was right once is not assumed to be right again.
+    // Everyday wording. A button said by its own name is pressed at once; otherwise the model is
+    // asked for a command. The screen is only searched for "on the screen, …".
+    // Nothing is remembered: a guess that was right once is not assumed to be right again.
     private void Interpret(Outcome outcome, string heard, TimeSpan duration)
     {
         var phrase = outcome.Phrase!;
 
         // With press-by-name on, a button of exactly that name beats the model's opinion.
         if (outcome.Actions is [ClickByName click] && _executor.CanSee(click.Name))
+        {
             Run(outcome.Actions, heard, duration, confirmed: false);
-        else if (outcome.Model is not null) // switched on by its keyword
-            Delegate(outcome, heard, duration);
-        else if (AskModel(phrase, out var code, out var actions))
-            Guess(actions, code, heard, duration);
-        else if (outcome.Actions.Count > 0)
-            Run(outcome.Actions, heard, duration, confirmed: false);
-        else
-            NotUnderstood(phrase);
+            return;
+        }
+
+        // A model switched on by its keyword stands in for the everyday one.
+        if (outcome.Model is not null) Delegate(outcome, heard, duration);
+        else if (_interpreter is { } model) Understand(model, phrase, heard, duration, asking: null);
+        else NotUnderstood(phrase);
     }
 
     // A keyword was said: only the model it belongs to is asked.
@@ -894,17 +902,65 @@ public sealed class NovaEngine : IDisposable
         }
 
         var name = Called(id, _delegates.Name(id));
-        var reply = Ask(model, phrase, _delegates.Loaded(id) ? $"Asking {name}" : $"Starting {name}…");
-        if (!model.Available) Notify(NoticeKind.Error, $"{name} could not be started", 3.5);
-        else if (!IntentCode.TryParse(reply, phrase, out var actions))
+        // Should the model name something to click, it is also the one to find it.
+        using (_delegates.Choosing(model))
+            Understand(model, phrase, heard, duration,
+                _delegates.Loaded(id) ? $"Asking {name}" : $"Starting {name}…");
+    }
+
+    private void Understand(ICommandInterpreter model, string phrase, string heard, TimeSpan duration, string? asking)
+    {
+        var saying = asking ?? $"Asking {Called(model.Id, model.Name)}";
+        var reply = Ask(model, phrase, saying);
+        if (!model.Available)
         {
-            if (outcome.Actions.Count > 0) Run(outcome.Actions, heard, duration, confirmed: false);
-            else NotUnderstood(phrase);
+            Notify(NoticeKind.Error, $"{Called(model.Id, model.Name)} could not be started", 3.5);
+            return;
         }
-        else
+
+        if (IntentCode.TryParse(reply, phrase, out var actions)) Guess(actions, reply!, heard, duration);
+        else NotUnderstood(phrase);
+    }
+
+    // "On the screen, …": only what can be seen is considered. With no model to ask, the words
+    // are matched against the labels.
+    private void PressOnScreen(Outcome outcome, string heard, TimeSpan duration)
+    {
+        var target = outcome.Phrase!;
+        // "On the screen, don't press anything" must press nothing.
+        if (IntentCode.Refuses(heard))
         {
-            // The same model finds anything on screen that the request only describes.
-            using (_delegates.Choosing(model)) Guess(actions, reply!, heard, duration);
+            NotUnderstood(target);
+            return;
+        }
+
+        var model = outcome.Model is { } id ? _delegates?.For(id)
+            : _data.Settings.EverydayLanguage && _interpreter is { Available: true } ? _interpreter
+            : null;
+        if (model is null)
+        {
+            Run([new ClickByName(target)], heard, duration, confirmed: false);
+            return;
+        }
+
+        using var choosing = outcome.Model is null ? null : _delegates!.Choosing(model);
+        if (Look(target, $"Asking {Called(model.Id, model.Name)}") is { } label)
+            Run([new ClickByName(label, ByMeaning: true)], heard, duration, confirmed: false);
+        else Notify(NoticeKind.Warning, $"Nothing on screen fits “{Trim(target)}”", 3.5);
+    }
+
+    // Looking through a screen takes the model a moment, so the marker keeps saying who is busy.
+    private string? Look(string target, string saying)
+    {
+        _asking = saying;
+        try
+        {
+            Notify(NoticeKind.Working, saying, null);
+            return _executor.OnScreen(target);
+        }
+        finally
+        {
+            _asking = null;
         }
     }
 

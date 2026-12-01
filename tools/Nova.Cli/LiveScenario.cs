@@ -75,7 +75,7 @@ internal static class LiveScenario
     public static async Task<int> Run(string audioFolder)
     {
         string[] needed = ["messy", "mode", "tab", "scroll", "type", "type_move", "scribe", "mode_tab", "mention", "start_day",
-            "loud", "done_window", "no", "yes", "joke", "keyword", "keyword_alone"];
+            "loud", "done_window", "no", "yes", "joke", "keyword", "keyword_alone", "screen"];
         var missing = needed.Where(n => !File.Exists(Path.Combine(audioFolder, n + ".wav"))).ToList();
         if (missing.Count > 0)
         {
@@ -404,6 +404,17 @@ internal static class LiveScenario
                 Check("it asks again: nothing was remembered", executor.Log.Count == 0 && Noticed("Close this window?"), Log());
                 Say("yes");
                 Check("while “yes” closes it", Logged("DO    Close window"), Log());
+                executor.Showing = "Plugins";
+                Say("screen");
+                Check("“on the screen …” presses what is there", Logged("DO    Press “Plugins”"), Log());
+                executor.Showing = "Delete everything";
+                Say("screen");
+                Check("a risky thing on screen is still asked about", !executor.Log.Any(l => l.StartsWith("DO")), Log());
+                Say("no");
+                executor.Showing = null;
+                Say("screen");
+                Check("and nothing fitting presses nothing", executor.Log.Count == 0 && Noticed("Nothing on screen fits"), Log());
+
                 Say("joke");
                 Check("a request it cannot do does nothing", executor.Log.Count == 0 && Noticed("Didn't understand"), Log());
             }

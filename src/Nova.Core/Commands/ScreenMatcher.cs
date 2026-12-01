@@ -15,6 +15,7 @@ public sealed record ScreenMatch(int? Sure, IReadOnlyList<int> Shortlist);
 public static partial class ScreenMatcher
 {
     private const int LongestList = 36;
+    private const int MostLists = 4;
 
     // Words that describe the asking, not the label.
     private static readonly HashSet<string> Filler =
@@ -94,6 +95,40 @@ public static partial class ScreenMatcher
             .Take(LongestList)
             .ToList();
         return new ScreenMatch(sure, shortlist);
+    }
+
+    /// <summary>The one item whose label is exactly what was said, or null.</summary>
+    public static int? Exact(string said, IReadOnlyList<ScreenItem> items)
+    {
+        var wanted = string.Join(' ', Words(said.ToLowerInvariant()));
+        if (wanted.Length == 0) return null;
+        for (var i = 0; i < items.Count; i++)
+            if (string.Join(' ', Words(items[i].Name.ToLowerInvariant())) == wanted) return i;
+        return null;
+    }
+
+    /// <summary>
+    /// Which item the request means, by asking <paramref name="choose"/> about the screen a list at a
+    /// time, so that a busy page is not cut off at what one list holds. Items sharing words with the
+    /// request come first. <paramref name="choose"/> returns a position in the list it is given.
+    /// </summary>
+    public static int? ByMeaning(string request, IReadOnlyList<ScreenItem> items,
+        Func<IReadOnlyList<string>, int?> choose)
+    {
+        if (Exact(request, items) is { } exact) return exact;
+
+        var words = Words(request.ToLowerInvariant()).Where(w => !Filler.Contains(w)).ToList();
+        var order = Enumerable.Range(0, items.Count)
+            .OrderByDescending(i => Words(items[i].Name.ToLowerInvariant()).Count(l => words.Any(w => Same(w, l))))
+            .DistinctBy(i => items[i].Name, StringComparer.OrdinalIgnoreCase);
+
+        var picked = new List<int>();
+        foreach (var list in order.Take(LongestList * MostLists).Chunk(LongestList))
+            if (choose([.. list.Select(i => items[i].Name)]) is { } at) picked.Add(list[at]);
+
+        if (picked.Count <= 1) return picked.Count == 1 ? picked[0] : null;
+        // Each list had a candidate, so the model chooses between those.
+        return choose([.. picked.Select(i => items[i].Name)]) is { } best ? picked[best] : picked[0];
     }
 
     /// <summary>One line of the list the model chooses from.</summary>

@@ -318,7 +318,7 @@ public sealed class SettingsPage : UserControl, IPage
         toggle.IsEnabled = installed.Count > 0;
         body.Children.Add(Ui.Row("Say commands your own way",
             installed.Count > 0
-                ? "Say “it’s too loud”, or describe what to click. Risky guesses ask first."
+                ? "Say “it’s too loud”, or “on the screen” and what to click. Risky guesses ask first."
                 : "Download a model below first.",
             toggle));
         if (installed.Count > 0)

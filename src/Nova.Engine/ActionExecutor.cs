@@ -19,6 +19,9 @@ public sealed record ActionResult(bool Ok, string Message, string? ConfirmPrompt
 public interface IActionExecutor
 {
     ForegroundApp Foreground();
+
+    /// <summary>The label of the thing on screen a request is about, or null. Presses nothing.</summary>
+    string? OnScreen(string request) => null;
     ActionResult Execute(VoiceAction action, bool confirmed);
     ActionResult Insert(string text);
 
@@ -49,11 +52,11 @@ public sealed class ActionExecutor(AppCatalog apps, Func<bool> confirmDestructiv
         return chooser?.Invoke()?.Choose(description, lines, ChoosingPatience) is { } chosen ? match.Shortlist[chosen] : null;
     }
 
-    private ScreenElement? FindDescribed(ForegroundApp app, string description)
+    private ScreenElement? FindDescribed(ForegroundApp app, string description, bool byMeaning)
     {
         // Real controls first. Page text is slower to read, so only look there if nothing is clear.
         var (elements, items) = ScreenElements.Describe(app.Window, includeText: false);
-        if (ScreenMatcher.Match(description, items).Sure is null)
+        if ((byMeaning ? ScreenMatcher.Exact(description, items) : ScreenMatcher.Match(description, items).Sure) is null)
         {
             var wider = ScreenElements.Describe(app.Window);
             if (wider.Elements.Count > 0) (elements, items) = wider;
@@ -68,7 +71,11 @@ public sealed class ActionExecutor(AppCatalog apps, Func<bool> confirmDestructiv
             elements.FirstOrDefault(e => e.Name == _chosen.Label) is { } same)
             return same;
 
-        if (Pick(description, items) is not { } index) return null;
+        var picked = byMeaning
+            ? ScreenMatcher.ByMeaning(description, items,
+                list => chooser?.Invoke()?.Choose(description, list, ChoosingPatience))
+            : Pick(description, items);
+        if (picked is not { } index) return null;
         _chosen = (app.Window, description, elements[index].Name);
         return elements[index];
     }
@@ -81,6 +88,20 @@ public sealed class ActionExecutor(AppCatalog apps, Func<bool> confirmDestructiv
 
     public ForegroundApp Foreground() => ForegroundApp.Current();
 
+    public string? OnScreen(string request)
+    {
+        try
+        {
+            var app = Foreground();
+            return app.OutOfReach || app.Window == 0 ? null : FindDescribed(app, request, byMeaning: true)?.Name;
+        }
+        catch (Exception e)
+        {
+            Log.Error($"Looking at the window failed with {e.GetType().Name}");
+            return null;
+        }
+    }
+
     // Called from the keyboard hook, so it must never wait on a lock.
     public void UserTyped() => _moved = true;
 
@@ -90,7 +111,8 @@ public sealed class ActionExecutor(AppCatalog apps, Func<bool> confirmDestructiv
     {
         try
         {
-            return ScreenMatcher.Match(name, ScreenElements.Describe(Foreground().Window, includeText: false).Items).Sure is not null;
+            // Only by its own name: anything looser is for the model to judge.
+            return ScreenMatcher.Exact(name, ScreenElements.Describe(Foreground().Window, includeText: false).Items) is not null;
         }
         catch (Exception e)
         {
@@ -217,7 +239,7 @@ public sealed class ActionExecutor(AppCatalog apps, Func<bool> confirmDestructiv
 
             case ClickByName click:
                 if (!confirmed) _chosen = default;
-                return Click(app, FindDescribed(app, click.Name), click.Name, confirmed);
+                return Click(app, FindDescribed(app, click.Name, click.ByMeaning), click.Name, confirmed);
 
             case ClickByPosition position:
                 return Click(app, ScreenElements.FindByPosition(app.Window, position.Position, position.Kind),

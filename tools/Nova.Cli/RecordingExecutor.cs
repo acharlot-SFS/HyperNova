@@ -9,6 +9,11 @@ internal sealed class RecordingExecutor : IActionExecutor
 {
     public List<string> Log { get; } = [];
 
+    /// <summary>What a request is taken to be about, when there is something on the pretend screen.</summary>
+    public string? Showing { get; set; }
+
+    public string? OnScreen(string request) => Showing;
+
     public ForegroundApp Foreground() => new(1, 1, "notepad", "Untitled - Notepad", AppKind.Other);
 
     public ActionResult Execute(VoiceAction action, bool confirmed)

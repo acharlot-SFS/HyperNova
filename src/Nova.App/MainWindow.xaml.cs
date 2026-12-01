@@ -103,7 +103,6 @@ public partial class MainWindow : Window
             page = name switch
             {
                 "Commands" => new CommandsPage(_services),
-                "Phrases" => new PhrasesPage(_services),
                 "Words" => new WordsPage(_services),
                 "Settings" => new SettingsPage(_services, ShowSetup),
                 "Guide" => new GuidePage(_services, () => Navigate("Home"), ShowCommands),
@@ -126,7 +125,13 @@ public partial class MainWindow : Window
     /// <summary>Puts something over the whole window, or takes it away again with null.</summary>
     internal void CoverWith(UIElement? cover) => Cover.Content = cover;
 
-    public void ShowCommands() => Navigate("Commands");
+    public void ShowCommands() => ShowCommands(yours: false);
+
+    internal void ShowCommands(bool yours)
+    {
+        Navigate("Commands");
+        if (PageHost.Content is CommandsPage commands) commands.Open(yours);
+    }
 
     // Not one of the tabs, so none of them is left looking chosen.
     internal void ShowGuide()

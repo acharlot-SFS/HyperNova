@@ -160,6 +160,9 @@ public static partial class IntentCode
         return true;
     }
 
+    /// <summary>True when the words tell Nova not to do something.</summary>
+    public static bool Refuses(string spoken) => NegatedRequest().IsMatch(spoken.Replace('’', '\''));
+
     // Some commands only make sense if the request says so. Without this a small model will
     // "helpfully" type or search when somebody merely mentions something, or pick the opposite
     // of what was meant ("skip this one" is not a request for the previous song).

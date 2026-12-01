@@ -3,16 +3,44 @@ using System.Windows.Controls;
 
 namespace Nova.App.Pages;
 
-/// <summary>Everything that can be said in Nova Mode, grouped, for looking things up.</summary>
+/// <summary>
+/// Everything that can be said in Nova Mode: the built-in commands, grouped for looking things up,
+/// and your own.
+/// </summary>
 public sealed class CommandsPage : UserControl, IPage
 {
     private readonly AppServices _services;
     private readonly StackPanel _panel = new();
 
+    private readonly PhrasesPage _own;
+    private bool _yours;
+
     public CommandsPage(AppServices services)
     {
         _services = services;
+        _own = new PhrasesPage(services);
         Content = _panel;
+    }
+
+    /// <summary>Shows your own commands, or the built-in ones.</summary>
+    public void Open(bool yours)
+    {
+        _yours = yours;
+        Refresh();
+    }
+
+    private StackPanel Views()
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(24, 0, 0, 0) };
+        foreach (var (label, yours) in new[] { ("Built in", false), ("Yours", true) })
+        {
+            var button = new RadioButton { Content = label, GroupName = "commands", IsChecked = yours == _yours };
+            button.SetResourceReference(StyleProperty, "Side");
+            button.Checked += (_, _) => Open(yours);
+            row.Children.Add(button);
+        }
+
+        return row;
     }
 
     public void Refresh()
@@ -22,13 +50,23 @@ public sealed class CommandsPage : UserControl, IPage
 
         _panel.Children.Clear();
         var title = Ui.Text("Commands", "PageTitle");
-        _panel.Children.Add(title);
+        title.VerticalAlignment = VerticalAlignment.Center;
+        _panel.Children.Add(new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12), Children = { title, Views() },
+        });
+        if (_yours)
+        {
+            _own.Refresh();
+            _panel.Children.Add(_own);
+            return;
+        }
         var intro = Ui.Sentence(
             $"Say these in Nova Mode: hold {AppServices.KeyName(settings.PushToTalkKey)} and say " +
             $"just “{Ui.Said(settings.CommandWord)}” to switch. " +
             (anyWording
                 ? "You can also put things your own way."
-                : "Use wording close to this, or add your own under Phrases."), "Hint");
+                : "Use wording close to this, or add your own under Yours."), "Hint");
         intro.Margin = new Thickness(0, 0, 0, 16);
         _panel.Children.Add(intro);
 
@@ -49,6 +87,7 @@ public sealed class CommandsPage : UserControl, IPage
                     ("Search For pizza near me", "Searches in this tab")),
                 Group("On the screen",
                     ("Click Reply", "Presses a button or link"),
+                    ("On The Screen, Click plugins", "Looks only at the screen"),
                     ("Open The First Result", "Picks from a list"),
                     ("Click In The Text Box", "Moves the cursor"),
                     ("Scroll Down, Scroll To The Top", "Moves the page")),

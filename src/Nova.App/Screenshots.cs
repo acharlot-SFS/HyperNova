@@ -43,11 +43,15 @@ internal static class Screenshots
                 var window = new MainWindow(services) { Quitting = true };
                 // The size of the window's contents when it opens.
                 const double width = 1124, height = 741;
-                foreach (var page in new[] { "Home", "Commands", "Phrases", "Words" })
+                foreach (var page in new[] { "Home", "Commands", "Words" })
                 {
                     window.Navigate(page);
                     Save(window, width, height, Path.Combine(folder, $"{theme}-{page}.png".ToLowerInvariant()));
                 }
+
+                window.ShowCommands(yours: true);
+                Save(window, width, height, Path.Combine(folder, $"{theme}-commands-yours.png".ToLowerInvariant()));
+                window.ShowCommands(yours: false);
 
                 foreach (var group in new[] { "Talking", "Models", "Look", "General" })
                 {
@@ -143,6 +147,11 @@ internal static class Screenshots
         data.Personal.Snippets.Add(new Snippet { Trigger = "my sign off", Text = "Thanks,\nJordan" });
         data.Personal.Commands.Add(new CustomCommand { Phrase = "start my day", Kind = CustomKind.Open, Value = "https://mail.google.com" });
         data.Personal.Commands.Add(new CustomCommand { Phrase = "fresh tab", Kind = CustomKind.Command, Value = "new tab and then reload" });
+        data.Personal.Commands.Add(new CustomCommand
+        {
+            Phrase = "morning setup", Kind = CustomKind.Open, Value = "slack",
+            Then = [new CustomStep { Kind = CustomKind.Open, Value = "https://mail.google.com" }],
+        });
     }
 
     private static void Save(Window window, double width, double height, string path)

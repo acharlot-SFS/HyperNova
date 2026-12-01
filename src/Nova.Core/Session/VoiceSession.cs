@@ -67,6 +67,12 @@ public enum OutcomeKind
     /// <summary>The word for Nova Mode was said on its own: the model a keyword switched on is let go.</summary>
     ModelOff,
 
+    /// <summary><see cref="Outcome.Phrase"/> says what on screen to press.</summary>
+    OnScreen,
+
+    /// <summary>"On the screen" was said on its own: the next sentence says what to press.</summary>
+    AwaitingScreen,
+
     /// <summary><see cref="Outcome.Phrase"/> is for the model <see cref="Outcome.Model"/> to work out.</summary>
     Delegate,
 }
@@ -102,6 +108,9 @@ public sealed partial class VoiceSession(Func<SessionOptions> options, TimeProvi
 
     // When a bare "type" was said, while its sentence is still awaited.
     private DateTimeOffset? _typeSaid;
+
+    // When "on the screen" was said on its own, and for which model, while the rest is awaited.
+    private (string? Model, DateTimeOffset At)? _screenSaid;
 
     // The model switched on by its keyword said alone, until released.
     private volatile string? _activeModel;
@@ -141,6 +150,7 @@ public sealed partial class VoiceSession(Func<SessionOptions> options, TimeProvi
             _commandMode = on;
             _pending = [];
             _typeSaid = null;
+            _screenSaid = null;
             _activeModel = null;
         }
 
@@ -154,6 +164,7 @@ public sealed partial class VoiceSession(Func<SessionOptions> options, TimeProvi
         {
             _pending = [];
             _typeSaid = null;
+            _screenSaid = null;
             _activeModel = null;
         }
 
@@ -225,6 +236,7 @@ public sealed partial class VoiceSession(Func<SessionOptions> options, TimeProvi
             var when = startedAt ?? _clock.GetUtcNow();
             if (when > _askedAt + o.ConfirmationWindow) _pending = [];
             if (_typeSaid is { } said && when > said + o.TypeWindow) _typeSaid = null;
+            if (_screenSaid is { } asked && when > asked.At + o.TypeWindow) _screenSaid = null;
 
             var whole = LeadingNoise().Replace(transcript.Trim(), "");
             // The switch back happens only for its word alone.
@@ -249,6 +261,15 @@ public sealed partial class VoiceSession(Func<SessionOptions> options, TimeProvi
                 return Abandon().IsMatch(CommandParser.Normalize(whole))
                     ? new Outcome(OutcomeKind.Cancelled, [], "Cancelled")
                     : new Outcome(OutcomeKind.Run, DictationActions(whole));
+            }
+
+            // After "on the screen" on its own, whatever comes next says what to press.
+            if (_screenSaid is { } waiting)
+            {
+                _screenSaid = null;
+                return Abandon().IsMatch(normalized)
+                    ? new Outcome(OutcomeKind.Cancelled, [], "Cancelled")
+                    : OnScreen(text, waiting.Model, when);
             }
 
             if (_pending.Count > 0)
@@ -277,11 +298,17 @@ public sealed partial class VoiceSession(Func<SessionOptions> options, TimeProvi
             foreach (var keyword in o.Keywords.OrderByDescending(k => k.Word.Length))
             {
                 if (!StripWord(text, keyword.Word, out var request)) continue;
+                if (ScreenWords().Match(request) is { Success: true } pointed)
+                    return OnScreen(request[pointed.Length..], keyword.Model, when);
                 if (CommandParser.Normalize(request).Length > 0)
                     return new Outcome(OutcomeKind.Delegate, []) { Phrase = request.Trim(), Model = keyword.Model };
                 _activeModel = keyword.Model;
                 return new Outcome(OutcomeKind.ModelOn, []) { Model = keyword.Model };
             }
+
+            // "On the screen, …" is about what can be seen, and nothing else is.
+            if (ScreenWords().Match(text) is { Success: true } screen)
+                return OnScreen(text[screen.Length..], _activeModel, when);
 
             if (CustomCommands.Find(o.Custom, text) is { } custom)
             {
@@ -320,11 +347,28 @@ public sealed partial class VoiceSession(Func<SessionOptions> options, TimeProvi
         }
     }
 
+    // `rest` is what followed "on the screen".
+    private Outcome OnScreen(string rest, string? model, DateTimeOffset when)
+    {
+        var target = ClickVerb().Replace(rest.Trim(), "").Trim().TrimEnd('.', '!', '?', ',');
+        if (CommandParser.Normalize(target).Length > 0)
+            return new Outcome(OutcomeKind.OnScreen, []) { Phrase = target, Model = model };
+        _screenSaid = (model, when);
+        return new Outcome(OutcomeKind.AwaitingScreen, []);
+    }
+
+    [GeneratedRegex(@"^\W*on[\s-]*(?:(?:the|my|this)\s+)?screen(?![\p{L}])[\s,.:;!?-]*", RegexOptions.IgnoreCase)]
+    private static partial Regex ScreenWords();
+
+    [GeneratedRegex(@"^(?:please\s+)?(?:click|press|tap|select|choose)(?![\p{L}])(?:\s+on(?![\p{L}]))?[\s,.:]*", RegexOptions.IgnoreCase)]
+    private static partial Regex ClickVerb();
+
     private Outcome BackToTyping()
     {
         _commandMode = false;
         _pending = [];
         _typeSaid = null;
+        _screenSaid = null;
         _activeModel = null;
         _recent.Forget();
         return new Outcome(OutcomeKind.BackToTyping, []);

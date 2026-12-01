@@ -15,12 +15,25 @@ public enum CustomKind
     Command,
 }
 
+/// <summary>One more thing a command of yours does, after the first.</summary>
+public sealed class CustomStep
+{
+    public CustomKind Kind { get; set; }
+    public string Value { get; set; } = "";
+}
+
 /// <summary>A phrase you chose for something you want done, said in Nova Mode.</summary>
 public sealed class CustomCommand
 {
     public string Phrase { get; set; } = "";
     public CustomKind Kind { get; set; }
     public string Value { get; set; } = "";
+
+    /// <summary>The steps after the first, in order.</summary>
+    public List<CustomStep> Then { get; set; } = [];
+
+    /// <summary>Every step, the first included.</summary>
+    public IEnumerable<CustomStep> Steps() => Then.Prepend(new CustomStep { Kind = Kind, Value = Value });
 }
 
 public static class CustomCommands
@@ -37,6 +50,27 @@ public static class CustomCommands
 
     /// <summary>Works out what it does. If it cannot, <paramref name="problem"/> says why.</summary>
     public static bool TryResolve(CustomCommand command, out List<VoiceAction> actions, out string problem)
+    {
+        actions = [];
+        problem = "";
+        var steps = command.Steps().ToList();
+        for (var i = 0; i < steps.Count; i++)
+        {
+            if (TryStep(steps[i], out var done, out var wrong))
+            {
+                actions.AddRange(done);
+                continue;
+            }
+
+            actions = [];
+            problem = steps.Count > 1 ? $"Step {i + 1}: {wrong}" : wrong;
+            return false;
+        }
+
+        return true;
+    }
+
+    private static bool TryStep(CustomStep command, out List<VoiceAction> actions, out string problem)
     {
         actions = [];
         problem = "";
