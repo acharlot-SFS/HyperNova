@@ -99,6 +99,7 @@ the keys pressed before the last one, so press modifiers (Ctrl, Shift, Alt, Win)
 | “new tab”, “close tab”, “reopen tab”, “go back” | Works the browser |
 | “go to the Gmail tab” | Finds a tab you have open |
 | “click Reply”, “open the first result” | Presses something on screen |
+| “on the screen, click plugins” | Looks only at what is on screen |
 | “search for pizza near me” | Searches in the tab you are on |
 | “scroll down”, “scroll to the top” | Moves the page |
 | “send it”, “new line”, “press control shift t” | Presses keys |
@@ -112,6 +113,11 @@ named exactly (“click the gear icon”): a clear word match is pressed at once
 on-device language model chooses from what is on screen, or presses nothing. With **Press things
 by name** on (off by default), the name alone is enough.
 
+**“On the screen, …”** says a request is about what you can see, so it is never taken for a
+command. Name the thing (“on the screen, click plugins”) or say what you are after (“on the screen,
+let me pay”). With a language model on, it picks by meaning; without one, your words are matched
+against the labels.
+
 ## The marker on screen
 
 A small marker above the taskbar appears while the button is held.
@@ -123,8 +129,10 @@ A small marker above the taskbar appears while the button is held.
 | Spinning ring, same colour | Still working (shown only after a quarter of a second) |
 | A short message | The result, or a question |
 | A warning triangle | Something went wrong |
+| A small coloured dot on the logo | A language model is on or being asked; its colour says which |
 
-Both mode colours can be changed. The marker never takes the keyboard from the app you are in.
+While a model works, the marker reads “Asking …” with its nickname or name. Both mode colours and
+each model’s dot colour can be changed. The marker never takes the keyboard from the app you are in.
 
 ## The window
 
@@ -132,14 +140,16 @@ Both mode colours can be changed. The marker never takes the keyboard from the a
   (Copy, and Show more for long ones), and a practice box. The logo pulses as you talk. On the
   planet below it: words dictated today, roughly the time that saved (typing at 40 words a minute
   against speaking at 150), and the microphone in use, by name.
-- **Commands:** everything you can say in Nova Mode, grouped.
-- **Phrases:** your own words for Nova Mode, to open an app or website, press keys, type some
-  text or run a built-in command. They come before the built-in ones.
-- **Words:** spellings for names and jargon, and text shortcuts that expand while you type.
+- **Commands:** *Built in* lists everything you can say in Nova Mode. *Yours* builds your own
+  commands: a phrase and one or more steps, each opening an app or website, pressing keys, typing
+  text or running a built-in command. They come before the built-in ones.
+- **Words:** spellings for names and jargon in Scribe Mode, a separate list of corrections for what
+  is heard in Nova Mode, and text shortcuts that expand while you type.
 - **Settings:**
   - *Talking:* the button, both switching words, microphone, how much to tidy your words, longer
     pauses.
-  - *Models:* the speech model and the optional language model.
+  - *Models:* the speech model; the optional language models, each with a nickname and a dot
+    colour; and whether to use the graphics card.
   - *Look:* mode colours, light, dark or match Windows (the default), the marker, sounds.
   - *General:* asking before risky actions, pressing by name, start with Windows, history, data
     folder, setup.
@@ -199,7 +209,9 @@ estimate for whichever models you have chosen.
 ## Saying it your own way (optional)
 
 With a language model, you don't need the exact command in Nova Mode: “it's way too loud in
-here” turns the volume down. It runs inside Nova on the CPU, with no server and no network call.
+here” turns the volume down. It runs inside Nova, with no server and no network call, on your
+graphics card where there is one that supports Vulkan and otherwise on the processor. Speech
+recognition always runs on the processor.
 Download one under **Settings → Models**; pressing **Use** turns the feature on. The bin
 beside any model you are not using uninstalls it, deleting its files.
 
@@ -219,10 +231,25 @@ Every download is pinned to one published file and checked against its fingerpri
   do not support are thrown away.
 - Anything it guesses that would send, delete, close or quit asks first.
 - **Nothing it works out is remembered.** To make a phrase always do something, add it under
-  Phrases.
+  Commands → Yours.
 
-**How the three compare.** Typed test requests on a Ryzen AI 9 465 laptop. The sets are small,
-and the instructions were written with the 1.5B model, so read them as a rough guide.
+### Nicknames
+
+Give a downloaded model a nickname under **Settings → Models** (none is set to begin with), and you
+can hand it requests in Nova Mode, even with “Say commands your own way” off:
+
+| Say | What happens |
+| --- | --- |
+| “*nickname*, it’s way too loud” | That one request goes to that model |
+| “*nickname*” on its own | It stays on until you let go of the button or end hands-free |
+| “Nova” on its own | Lets it go again |
+
+A model other than your everyday one takes a few seconds to start the first time, and is put away
+after five minutes unused. Pick ordinary words that are easy to hear.
+
+**How the three compare.** Typed test requests on a Ryzen AI 9 465 laptop, **on the processor
+alone**. The sets are small, and the instructions were written with the 1.5B model, so read them as
+a rough guide.
 
 | | 1.5B | Qwen3.5 4B | Gemma 4 E4B |
 | --- | --- | --- | --- |
@@ -232,6 +259,18 @@ and the instructions were written with the 1.5B model, so read them as a rough g
 | Typical time for a request | 0.3 s | 0.7 s | 0.8 s |
 | Typical time to find something on screen | 1 s | 4 s | 3.5 s |
 | Time to load | 4 s | 14 s | 14 s |
+
+**With the graphics card.** One later run on the same laptop’s built-in Radeon 880M
+(`nova-cli bench`; a shorter test than the table above, so compare within it only):
+
+| Processor → graphics | 1.5B | Qwen3.5 4B | Gemma 4 E4B |
+| --- | --- | --- | --- |
+| Time to load | 3.2 → 1.6 s | 8.1 → 3.6 s | 8.4 → 4.8 s |
+| A request | 0.33 → 0.23 s | 0.81 → 0.51 s | 0.96 → 0.58 s |
+| Finding something on screen | 0.6 → 0.5 s | 2.9 → 1.1 s | 2.2 → 1.0 s |
+
+NVIDIA and Intel graphics have not been tried. If answers misbehave, switch off **Use the graphics
+card**.
 
 Qwen2.5 3B and 7B and Qwen3.5 2B were tried too and are not offered: the 3B did no better than
 the 1.5B and is not licensed for business, the 7B was matched by the 4B in far more memory, and
@@ -250,7 +289,7 @@ Everything stays on the computer. Your voice is turned into text in memory and n
 | --- | --- |
 | Downloaded models | `%LOCALAPPDATA%\NovaVoice\models` |
 | Settings | `%APPDATA%\NovaVoice\settings.json` |
-| History, phrases, spellings, shortcuts (encrypted for your Windows account) | `%APPDATA%\NovaVoice` |
+| History, your commands, words and shortcuts (encrypted for your Windows account) | `%APPDATA%\NovaVoice` |
 | Error log (kinds of error only, never what was said) | `%APPDATA%\NovaVoice\nova.log` |
 
 History can be switched off or erased under **Settings → General**. The only network use is
