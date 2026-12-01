@@ -119,6 +119,15 @@ public sealed record ClickByName(string Name, bool Guessed = false, bool ByMeani
     public override string Describe() => "Press “" + Name + "”";
 }
 
+/// <summary>What a model made of a request after seeing the window: something to press, or a reply.</summary>
+public sealed record Sight(ClickSeen? Press, string? Reply);
+
+/// <summary>Press the very thing a model picked out of a picture; its label may be shared or empty.</summary>
+public sealed record ClickSeen(string Label) : VoiceAction
+{
+    public override string Describe() => Label.Length > 0 ? "Press “" + Label + "”" : "Press what was picked";
+}
+
 public sealed record ClickByPosition(int Position, string Kind) : VoiceAction
 {
     public override string Describe() => $"Open {Kind} {Position}";

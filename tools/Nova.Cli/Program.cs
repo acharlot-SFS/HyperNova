@@ -14,6 +14,7 @@ return args.FirstOrDefault() switch
     "choose" => args.Length > 1 ? await Choosing.Run(args[1]) : Usage(),
     "report" => args.Length > 2 ? await Report.Write(args[1], args[2..]) : Usage(),
     "bench" => Bench.Run(),
+    "see" => Looking.Run(args[1..]),
     "eval" => args.Length > 1
         ? await Reasoning.Evaluate(args[1], args.Length > 2 && int.TryParse(args[2], out var t) ? t : null,
             !args.Contains("--quiet"))
@@ -27,12 +28,14 @@ static int Usage()
         nova-cli: diagnostics for Nova Voice
 
           models                     show which models are installed
-          models install <id|all>    download parakeet-v2, parakeet-v3, parakeet-110m, canary-180m, vad, reasoner[-qwen35-4b|-gemma4-e4b]
+          models install <id|all>    download parakeet-v2, parakeet-v3, parakeet-110m, canary-180m, vad, reasoner[-qwen35-4b|-gemma4-e4b[-images]]
           transcribe <file.wav>...   transcribe recordings on this computer
           doctor                     check that Windows gives Nova what it needs (read only)
           e2e                        type and click for real, inside a test window only
           live <folder>              run the whole engine on test recordings (scripts\make-test-audio.ps1)
           think "<request>"...       what the on-device model makes of a request
+          see                        have Gemma pick from a made-up picture of a post
+          see --window <process> "<request>"...   pick from that program's window; presses nothing
           bench                      time each language model on the CPU and the graphics card
           eval <file.tsv> [threads]  score the model against acceptable answers
           report <out.md> <tsv>...   list every request, what Nova would do, and pass or fail
@@ -42,7 +45,7 @@ static int Usage()
 
 static async Task<int> Models(string[] args)
 {
-    ModelPack[] all = [ModelPack.Vad, ModelPack.ParakeetEnglish, ModelPack.ParakeetMultilingual, ModelPack.ParakeetSmall, ModelPack.Canary, .. ModelPack.Reasoners];
+    ModelPack[] all = [ModelPack.Vad, ModelPack.ParakeetEnglish, ModelPack.ParakeetMultilingual, ModelPack.ParakeetSmall, ModelPack.Canary, .. ModelPack.Reasoners, ModelPack.GemmaImages];
 
     if (args is ["install", var id])
     {

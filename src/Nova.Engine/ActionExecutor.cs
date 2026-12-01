@@ -22,6 +22,12 @@ public interface IActionExecutor
 
     /// <summary>The label of the thing on screen a request is about, or null. Presses nothing.</summary>
     string? OnScreen(string request) => null;
+
+    /// <summary>
+    /// Shows a model the front window along with the request, and says what it made of it; null if
+    /// the window could not be shown to it. Presses nothing.
+    /// </summary>
+    Sight? InPicture(string request, Reasoning.IImageChooser eyes) => null;
     ActionResult Execute(VoiceAction action, bool confirmed);
     ActionResult Insert(string text);
 
@@ -87,6 +93,55 @@ public sealed class ActionExecutor(AppCatalog apps, Func<bool> confirmDestructiv
     private volatile bool _moved;
 
     public ForegroundApp Foreground() => ForegroundApp.Current();
+
+    // More numbers than this would cover the picture they are drawn on.
+    private const int MostMarks = 80;
+    private static readonly TimeSpan LookingPatience = TimeSpan.FromSeconds(60);
+
+    // The thing last picked from a picture.
+    private (nint Window, ScreenElement Element)? _seen;
+
+    public Sight? InPicture(string request, Reasoning.IImageChooser eyes)
+    {
+        try
+        {
+            _seen = null;
+            var app = Foreground();
+            if (app.OutOfReach || app.Window == 0) return null;
+            var elements = ScreenElements.Pressable(app.Window)
+                .Where(e => ScreenElements.Meant(e.Name, request))
+                .Take(MostMarks)
+                .ToList();
+            if (WindowPicture.Numbered(app.Window, [.. elements.Select(e => e.Bounds)]) is not { } picture) return null;
+
+            var where = app.Title.Length > 0 ? $"{app.DisplayName} ({app.Title})" : app.DisplayName;
+            var reply = eyes.Decide(picture, request, where, [.. elements.Select(e => e.Name.Trim())], LookingPatience);
+            if (reply is null) return new Sight(null, null);
+            if (Nova.Core.Intents.SeeingPrompt.Pressed(reply, elements.Count) is not { } index)
+                return new Sight(null, reply);
+
+            _seen = (app.Window, elements[index]);
+            return new Sight(new ClickSeen(elements[index].Name.Trim()), reply);
+        }
+        catch (Exception e)
+        {
+            Log.Error($"Looking at a picture of the window failed with {e.GetType().Name}");
+            return null;
+        }
+    }
+
+    private ActionResult PressSeen(ForegroundApp app, ClickSeen click, bool confirmed)
+    {
+        if (_seen is not { } seen || seen.Window != app.Window)
+            return ActionResult.Failed("The window changed, so nothing was pressed");
+
+        // With no name there is no telling what it does, so it is asked about like a risky one.
+        if (click.Label.Length > 0) return Click(app, seen.Element, click.Label, confirmed);
+        if (confirmDestructive() && !confirmed)
+            return new ActionResult(true, "", $"Press a button with no name in {app.DisplayName}? Say “yes” or “no”.");
+        ScreenElements.Press(seen.Element);
+        return ActionResult.Done("Pressed it");
+    }
 
     public string? OnScreen(string request)
     {
@@ -176,7 +231,7 @@ public sealed class ActionExecutor(AppCatalog apps, Func<bool> confirmDestructiv
         var app = Foreground();
         // Windows does not let an ordinary program read or press anything in an administrator's
         // window. Saying so beats claiming it was done.
-        if (app.OutOfReach && action is Send or PressKeys or ScratchLast or ClickByName or ClickByPosition or
+        if (app.OutOfReach && action is Send or PressKeys or ScratchLast or ClickByName or ClickSeen or ClickByPosition or
                 Scroll or FocusTextBox or ControlWindow or SearchSite)
             return ActionResult.Failed($"{app.DisplayName} runs as administrator, so Windows won't let Nova control it");
 
@@ -240,6 +295,9 @@ public sealed class ActionExecutor(AppCatalog apps, Func<bool> confirmDestructiv
             case ClickByName click:
                 if (!confirmed) _chosen = default;
                 return Click(app, FindDescribed(app, click.Name, click.ByMeaning), click.Name, confirmed);
+
+            case ClickSeen seen:
+                return PressSeen(app, seen, confirmed);
 
             case ClickByPosition position:
                 return Click(app, ScreenElements.FindByPosition(app.Window, position.Position, position.Kind),

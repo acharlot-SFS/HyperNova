@@ -34,6 +34,7 @@ Write-Line "yes" "Yes." $mine
 Write-Line "joke" "Tell me a joke." $mine
 Write-Line "keyword" "Gemma, it is way too loud in here." $mine
 Write-Line "screen" "On the screen, click plugins." $mine
+Write-Line "like" "Gemma, like this post." $mine
 Write-Line "keyword_alone" "Gemma." $mine
 
 $speaker.Dispose()

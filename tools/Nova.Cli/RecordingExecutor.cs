@@ -14,6 +14,12 @@ internal sealed class RecordingExecutor : IActionExecutor
 
     public string? OnScreen(string request) => Showing;
 
+    /// <summary>What a picture of the pretend window would be found to hold.</summary>
+    public string? Pictured { get; set; }
+
+    public Sight? InPicture(string request, Nova.Engine.Reasoning.IImageChooser eyes) =>
+        Pictured is { } label ? new Sight(new ClickSeen(label), "press 1") : null;
+
     public ForegroundApp Foreground() => new(1, 1, "notepad", "Untitled - Notepad", AppKind.Other);
 
     public ActionResult Execute(VoiceAction action, bool confirmed)

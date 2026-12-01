@@ -229,6 +229,13 @@ public static class ScreenElements
         return (found, items);
     }
 
+    /// <summary>Everything that can be pressed, named or not, from the top down.</summary>
+    public static List<ScreenElement> Pressable(nint window) => Find(window, Clickable)
+        .Where(e => e.Bounds.Width >= 4 && e.Bounds.Height >= 4 && !IsSystemMenu(e))
+        .OrderBy(e => e.Bounds.Top).ThenBy(e => e.Bounds.Left)
+        .DistinctBy(e => ((int)(e.Bounds.Top / 12), (int)(e.Bounds.Left / 24)))
+        .ToList();
+
     private static string KindName(ControlType type) =>
         type == ControlType.Hyperlink ? "link"
         : type == ControlType.Edit ? "box"

@@ -908,18 +908,42 @@ public sealed class NovaEngine : IDisposable
                 _delegates.Loaded(id) ? $"Asking {name}" : $"Starting {name}…");
     }
 
+    // A model that can see decides everything at once, from the words, the app and the window.
+    // Otherwise, or if the window cannot be shown to it, the words alone are read as a command.
     private void Understand(ICommandInterpreter model, string phrase, string heard, TimeSpan duration, string? asking)
     {
         var saying = asking ?? $"Asking {Called(model.Id, model.Name)}";
-        var reply = Ask(model, phrase, saying);
-        if (!model.Available)
+        var seen = Eyes(model, phrase) is { } eyes ? Picture(eyes, phrase, saying) : null;
+        if (seen?.Press is { } press)
         {
-            Notify(NoticeKind.Error, $"{Called(model.Id, model.Name)} could not be started", 3.5);
+            Run([press], heard, duration, confirmed: false);
             return;
         }
 
-        if (IntentCode.TryParse(reply, phrase, out var actions)) Guess(actions, reply!, heard, duration);
+        var reply = seen is not null ? seen.Reply : Ask(model, phrase, saying);
+        if (!model.Available) Notify(NoticeKind.Error, $"{Called(model.Id, model.Name)} could not be started", 3.5);
+        else if (IntentCode.TryParse(reply, phrase, out var actions)) Guess(actions, reply!, heard, duration);
         else NotUnderstood(phrase);
+    }
+
+    // Only with press-by-name on, as this presses things; and never when told not to.
+    private IImageChooser? Eyes(ICommandInterpreter model, string phrase) =>
+        model is IImageChooser { CanSee: true } eyes && _data.Settings.RemoteEnabled && !IntentCode.Refuses(phrase)
+            ? eyes
+            : null;
+
+    private Sight? Picture(IImageChooser eyes, string phrase, string saying)
+    {
+        _asking = saying;
+        try
+        {
+            Notify(NoticeKind.Working, saying, null);
+            return _executor.InPicture(phrase, eyes);
+        }
+        finally
+        {
+            _asking = null;
+        }
     }
 
     // "On the screen, …": only what can be seen is considered. With no model to ask, the words
@@ -1060,11 +1084,20 @@ public sealed class NovaEngine : IDisposable
 
             // "Open my email" names no app, but the model may know what was meant.
             if (!result.Ok && i == 0 && retryPhrase is not null && action is OpenApp or ClickByName &&
-                (_session.ActiveModel is not null || _data.Settings.EverydayLanguage && _interpreter is { Available: true }) &&
-                AskModel(retryPhrase, out var code, out var better) && !better.SequenceEqual(actions))
+                (_session.ActiveModel is not null || _data.Settings.EverydayLanguage && _interpreter is { Available: true }))
             {
-                Guess(better, code, heard, duration);
-                return false;
+                var model = _session.ActiveModel is { } on ? _delegates?.For(on) : _interpreter;
+                if (model is not null && Eyes(model, retryPhrase) is not null)
+                {
+                    Understand(model, retryPhrase, heard, duration, asking: null);
+                    return false;
+                }
+
+                if (AskModel(retryPhrase, out var code, out var better) && !better.SequenceEqual(actions))
+                {
+                    Guess(better, code, heard, duration);
+                    return false;
+                }
             }
 
             launching = result.Message.StartsWith("Opening ", StringComparison.Ordinal);

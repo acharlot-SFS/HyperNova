@@ -39,12 +39,26 @@ public interface IItemChooser
     int? Choose(string description, IReadOnlyList<string> items, TimeSpan timeout);
 }
 
+/// <summary>Picks, from a picture with numbers on it, the one that does what was asked.</summary>
+public interface IImageChooser
+{
+    /// <summary>The model can be given pictures, and the extra file for that is here.</summary>
+    bool CanSee { get; }
+
+    /// <summary>
+    /// What the request means given the window: "press N", a command in the <see cref="IntentCode"/>
+    /// language, "none", or null if no answer could be had. <paramref name="labels"/> are what the
+    /// numbered things are called, in order, empty for those with no name.
+    /// </summary>
+    string? Decide(byte[] png, string request, string app, IReadOnlyList<string> labels, TimeSpan timeout);
+}
+
 /// <summary>
 /// A language model running inside this process, on the graphics card where there is one that
 /// can be used and otherwise on the CPU. No server, no network. The model reads the instructions once; each request then only costs the
 /// handful of words that were said and the few the model replies with.
 /// </summary>
-public sealed class LocalReasoner : ICommandInterpreter, IItemChooser
+public sealed class LocalReasoner : ICommandInterpreter, IItemChooser, IImageChooser
 {
     private const int ChoosingContextSize = 3072;
     private const string ChoosingInstructions =
@@ -63,6 +77,11 @@ public sealed class LocalReasoner : ICommandInterpreter, IItemChooser
         "<|im_start|>user\nThey want: a photo of a horse\nItem: Inbox<|im_end|>\n<|im_start|>assistant\nno<|im_end|>\n";
 
     private LLamaContext? _choosing;
+    private MtmdWeights? _eyes;
+    private LLamaContext? _looking;
+    private LLamaContext.State? _instructionsSeen;
+    private int _lookingPrefix;
+    private const int LookingContextSize = 4096;
     private const int ContextSize = 2048;
     private const int LongestReply = 48;
 
@@ -316,6 +335,95 @@ public sealed class LocalReasoner : ICommandInterpreter, IItemChooser
         }
     }
 
+    public bool CanSee => Model.ImagePart is { } part && ModelManager.IsInstalled(part) && Available;
+
+    public string? Decide(byte[] png, string request, string app, IReadOnlyList<string> labels, TimeSpan timeout)
+    {
+        lock (_gate)
+        {
+            if (!CanSee || !Load()) return null;
+            try
+            {
+                var pack = _loadedPack!;
+                if (_eyes is null)
+                {
+                    var settings = MtmdContextParams.Default();
+                    settings.UseGpu = OnGraphics;
+                    settings.NThreads = _threads;
+                    if (int.TryParse(Environment.GetEnvironmentVariable("NOVA_TOKENS"), out var tk)) { settings.ImageMinTokens = tk; settings.ImageMaxTokens = tk; }
+                    _eyes = MtmdWeights.LoadFromFile(ModelManager.FileOf(pack.ImagePart!), _weights!, settings);
+                }
+
+                if (_looking is null)
+                {
+                    var parameters = Parameters(pack, LookingContextSize, OnGraphics);
+                    // A picture has to be read in one piece.
+                    parameters.BatchSize = parameters.UBatchSize = 2048;
+                    var context = _weights!.CreateContext(parameters);
+
+                    // The instructions are read once and a copy kept, to be put back each time.
+                    var instructions = context.Tokenize(For(pack, SeeingPrompt.Prefix), addBos: false, special: true);
+                    var read = new LLamaBatch();
+                    for (var at = 0; at < instructions.Length; at += 512)
+                    {
+                        read.Clear();
+                        var count = Math.Min(512, instructions.Length - at);
+                        read.AddRange(instructions.AsSpan(at, count), at, LLamaSeqId.Zero, logitsLast: false);
+                        Decode(context, read);
+                    }
+
+                    _lookingPrefix = instructions.Length;
+                    _instructionsSeen = context.GetState();
+                    _looking = context;
+                }
+
+                // Loading is not counted against the time allowed.
+                var timer = Stopwatch.StartNew();
+                _looking.NativeHandle.MemoryClear(true);
+                var whole = Environment.GetEnvironmentVariable("NOVA_WHOLE") == "1";
+                if (!whole) _looking.LoadState(_instructionsSeen!);
+                _eyes.ClearMedia();
+                using var picture = _eyes.LoadMedia(png);
+
+                var prompt = SeeingPrompt.Suffix(request, app, labels, NativeApi.MtmdDefaultMarker()!);
+                var status = _eyes.Tokenize(For(pack, whole ? SeeingPrompt.Prefix + prompt : prompt), addSpecial: false, parseSpecial: true, out var chunks);
+                if (status != 0) throw new InvalidOperationException("The picture could not be prepared: " + status);
+                var position = whole ? 0 : _lookingPrefix;
+                status = _eyes.EvaluateChunks(chunks, _looking.NativeHandle, ref position, 0, 2048, logitsLast: true);
+                chunks.Dispose();
+                if (status != 0) throw new InvalidOperationException("The picture could not be read: " + status);
+
+                using var sampler = new GreedySamplingPipeline
+                {
+                    Grammar = new Grammar(SeeingPrompt.Grammar(request, labels.Count), "root"),
+                };
+                var decoder = new StreamingTokenDecoder(_looking);
+                var reply = new StringBuilder();
+                var batch = new LLamaBatch();
+                var last = -1;
+                for (var i = 0; i < LongestReply; i++)
+                {
+                    var token = sampler.Sample(_looking.NativeHandle, last);
+                    if (token.IsEndOfGeneration(_weights!.Vocab)) return reply.ToString().Trim();
+                    decoder.Add(token);
+                    reply.Append(decoder.Read());
+                    if (timer.Elapsed > timeout) return null;
+                    batch.Clear();
+                    batch.Add(token, position++, LLamaSeqId.Zero, logits: true);
+                    Decode(_looking, batch);
+                    last = batch.TokenCount - 1;
+                }
+
+                return null;
+            }
+            catch (Exception e)
+            {
+                Log.Error("Looking at a picture failed with " + e.GetType().Name);
+                return null;
+            }
+        }
+    }
+
     private static string Plain(string text) =>
         text.Replace('<', ' ').Replace('>', ' ').Replace(';', ',').Replace('\n', ' ').Replace('\r', ' ').Trim();
 
@@ -371,6 +479,12 @@ public sealed class LocalReasoner : ICommandInterpreter, IItemChooser
     {
         _choosing?.Dispose();
         _choosing = null;
+        _instructionsSeen?.Dispose();
+        _instructionsSeen = null;
+        _looking?.Dispose();
+        _looking = null;
+        _eyes?.Dispose();
+        _eyes = null;
         _instructionsRead?.Dispose();
         _instructionsRead = null;
         _context?.Dispose();

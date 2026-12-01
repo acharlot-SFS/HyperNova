@@ -75,7 +75,7 @@ internal static class LiveScenario
     public static async Task<int> Run(string audioFolder)
     {
         string[] needed = ["messy", "mode", "tab", "scroll", "type", "type_move", "scribe", "mode_tab", "mention", "start_day",
-            "loud", "done_window", "no", "yes", "joke", "keyword", "keyword_alone", "screen"];
+            "loud", "done_window", "no", "yes", "joke", "keyword", "keyword_alone", "screen", "like"];
         var missing = needed.Where(n => !File.Exists(Path.Combine(audioFolder, n + ".wav"))).ToList();
         if (missing.Count > 0)
         {
@@ -449,6 +449,18 @@ internal static class LiveScenario
                 Hold("keyword");
                 Check("and again once it is running", Eventually(() => Logged("DO    Volume down"), 60), Log());
                 Console.WriteLine($"      second request: {waited.Elapsed.TotalSeconds:0.0} s");
+
+                if (asked.ImagePart is { } part && ModelManager.IsInstalled(part))
+                {
+                    data.Settings.RemoteEnabled = true;
+                    executor.Pictured = "Like";
+                    Fresh();
+                    Hold("like");
+                    Check("a general request is looked for in a picture",
+                        Eventually(() => Logged("DO    Press “Like”"), 90), Log());
+                    executor.Pictured = null;
+                    data.Settings.RemoteEnabled = false;
+                }
 
                 Fresh();
                 Hold("keyword_alone", "loud");

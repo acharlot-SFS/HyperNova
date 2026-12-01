@@ -387,6 +387,7 @@ public sealed class SettingsPage : UserControl, IPage
         var label = Ui.Text("Keyword", "Hint");
         label.VerticalAlignment = VerticalAlignment.Center;
         var line = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0), Children = { label, box } };
+        if (pack.ImagePart is { } part) line.Children.Add(Pictures(part));
         var content = row.Child;
         row.Child = null;
         row.Padding = new Thickness(0, 8, 0, 8);
@@ -394,6 +395,73 @@ public sealed class SettingsPage : UserControl, IPage
     }
 
     private string _keywordNote = "";
+
+    // Whether a model here can also look at the screen, with the way to change that.
+    private FrameworkElement Pictures(ModelPack part)
+    {
+        if (_downloads.TryGetValue(part.Id, out var running))
+        {
+            (running.Parent as Panel)?.Children.Remove(running);
+            return running;
+        }
+
+        var margin = new Thickness(14, 0, 0, 0);
+        if (ModelManager.IsInstalled(part))
+        {
+            var remove = Ui.Button("Remove pictures", () => { }, "Link");
+            remove.Margin = margin;
+            remove.ToolTip = $"It can look at the screen. Removing that frees {Ui.FileSize(part.Bytes)}.";
+            remove.Click += async (_, _) =>
+            {
+                remove.IsEnabled = false;
+                try
+                {
+                    await Task.Run(() =>
+                    {
+                        // A loaded model holds the file.
+                        _services.Reasoner.Unload();
+                        _services.Delegates?.Unload();
+                        ModelManager.Uninstall(part);
+                    });
+                    _removeNote = "";
+                }
+                catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException)
+                {
+                    _removeNote = $"{part.Title} could not be removed: {e.Message}";
+                }
+
+                Refresh();
+            };
+            return remove;
+        }
+
+        var add = Ui.Button("Add pictures", () => { }, "Link");
+        add.Margin = margin;
+        add.ToolTip = $"Lets it look at the screen. {Ui.FileSize(part.Bytes)} download from {part.Source}.";
+        add.Click += async (_, _) =>
+        {
+            add.IsEnabled = false;
+            _downloads[part.Id] = add;
+            var progress = new Progress<DownloadProgress>(p =>
+                add.Content = $"{p.Stage} {p.Received * 100 / Math.Max(1, p.Total)}%");
+            try
+            {
+                await ModelManager.InstallAsync(part, progress);
+                _removeNote = "";
+            }
+            catch (Exception e) when (e is System.IO.IOException or System.Net.Http.HttpRequestException or System.IO.InvalidDataException)
+            {
+                _removeNote = "Download failed: " + e.Message;
+            }
+            finally
+            {
+                _downloads.Remove(part.Id);
+            }
+
+            Refresh();
+        };
+        return add;
+    }
 
     private static string LanguageName(ModelPack pack) =>
         pack == ModelPack.ReasonerLarge ? "Gemma 4 E4B (largest)"
@@ -479,6 +547,7 @@ public sealed class SettingsPage : UserControl, IPage
                         _services.Delegates?.Unload();
                     }
                     ModelManager.Uninstall(pack);
+                    if (pack.ImagePart is { } part) ModelManager.Uninstall(part);
                 });
                 _removeNote = "";
             }
@@ -508,6 +577,20 @@ public sealed class SettingsPage : UserControl, IPage
         var button = Ui.Button("Download", () => { });
         button.ToolTip = $"{size} download"; // there for anyone on a slow or limited connection
         Border? row = null;
+
+        // A model that can be given pictures needs an extra file for it, which is the user's choice.
+        var pictures = false;
+        FrameworkElement? choice = null;
+        if (pack.ImagePart is { } extra && !ModelManager.IsInstalled(extra))
+        {
+            var label = Ui.Text("Also get the image part, to look at the screen", "Hint");
+            label.VerticalAlignment = VerticalAlignment.Center;
+            label.Margin = new Thickness(8, 0, 0, 0);
+            var toggle = Ui.Switch(false, "Also get the image part", v => pictures = v);
+            toggle.ToolTip = $"{Ui.FileSize(extra.Bytes)} more";
+            choice = new DockPanel { Margin = new Thickness(0, 6, 0, 0), Children = { toggle, label } };
+        }
+
         button.Click += async (_, _) =>
         {
             button.IsEnabled = false;
@@ -522,6 +605,7 @@ public sealed class SettingsPage : UserControl, IPage
             try
             {
                 await ModelManager.InstallAsync(pack, progress);
+                if (pictures) await ModelManager.InstallAsync(pack.ImagePart!, progress);
                 finished = true;
             }
             catch (Exception e) when (e is System.IO.IOException or System.Net.Http.HttpRequestException or System.IO.InvalidDataException)
@@ -542,6 +626,7 @@ public sealed class SettingsPage : UserControl, IPage
         var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         words.Children.Add(Ui.Text(title));
         words.Children.Add(status);
+        if (choice is not null) words.Children.Add(choice);
         words.Children.Add(bar);
         return row = Ui.Line(words, button);
     }

@@ -64,6 +64,13 @@ public sealed record ModelPack(
         KeepsCopyOfInstructions = true,
     };
 
+    /// <summary>What lets Gemma look at a picture. Optional, and only ever downloaded when asked for.</summary>
+    public static readonly ModelPack GemmaImages = new(
+        "reasoner-gemma4-e4b-images", "Gemma 4 E4B image part",
+        "https://huggingface.co/ggml-org/gemma-4-E4B-it-GGUF/resolve/8903cb408c7df39cde2ed15fac397e6d7be92951/mmproj-gemma-4-E4B-it-Q8_0.gguf",
+        559_874_848, "9257f21a0f5358204b4a612cff83fad2e56412f4f607f0049331ce60c0cf9d34",
+        false, "gemma-4-e4b-images", ["mmproj-gemma-4-E4B-it-Q8_0.gguf"]);
+
     public static readonly ModelPack ReasonerLarge = new(
         "reasoner-gemma4-e4b", "Gemma 4 E4B",
         "https://huggingface.co/ggml-org/gemma-4-E4B-it-GGUF/resolve/8903cb408c7df39cde2ed15fac397e6d7be92951/gemma-4-E4B-it-Q4_0.gguf",
@@ -72,12 +79,16 @@ public sealed record ModelPack(
     {
         Chat = ChatFormat.Gemma,
         KeepsCopyOfInstructions = true,
+        ImagePart = GemmaImages,
     };
 
     /// <summary>The language models on offer, smallest first.</summary>
     public static IReadOnlyList<ModelPack> Reasoners => [Reasoner, ReasonerMedium, ReasonerLarge];
 
     public static ModelPack ReasonerById(string? id) => Reasoners.FirstOrDefault(p => p.Id == id) ?? Reasoner;
+
+    /// <summary>For a language model that can be given pictures, the extra file that takes.</summary>
+    public ModelPack? ImagePart { get; init; }
 
     /// <summary>The title's first word: "Gemma", "Qwen3.5".</summary>
     public string ShortName => Title.Split(' ')[0];
