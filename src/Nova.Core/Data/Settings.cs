@@ -99,6 +99,18 @@ public sealed class Settings
     /// <summary>Run language models on the graphics card, if there is one that can be used.</summary>
     public bool UseGraphicsCard { get; set; } = true;
 
+    /// <summary>
+    /// Which graphics card the language models use, by the name its driver gives it. Empty is
+    /// automatic: every dedicated card, or else the integrated one.
+    /// </summary>
+    public string GraphicsDevice { get; set; } = "";
+
+    /// <summary>
+    /// Use NVIDIA's own way of running the models, if its add-on has been downloaded and there is an
+    /// NVIDIA card. It takes effect when Nova starts.
+    /// </summary>
+    public bool UseCuda { get; set; } = true;
+
     // Text
     public CleanupLevel Cleanup { get; set; } = CleanupLevel.Full;
 

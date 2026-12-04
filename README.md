@@ -165,7 +165,7 @@ each model’s dot colour can be changed. The marker never takes the keyboard fr
   - *Talking:* the button, both switching words, microphone, how much to tidy your words, longer
     pauses.
   - *Models:* the speech model; the optional language models, each with a nickname and a dot
-    colour; and whether to use the graphics card.
+    colour; whether to use the graphics card, which one, and an optional NVIDIA speed-up.
   - *Look:* mode colours, light, dark or match Windows (the default), the marker, sounds.
   - *General:* asking before risky actions, pressing by name, start with Windows, history, data
     folder, setup.
@@ -285,8 +285,34 @@ a rough guide.
 | A request | 0.33 → 0.23 s | 0.81 → 0.51 s | 0.96 → 0.58 s |
 | Finding something on screen | 0.6 → 0.5 s | 2.9 → 1.1 s | 2.2 → 1.0 s |
 
-NVIDIA and Intel graphics have not been tried. If answers misbehave, switch off **Use the graphics
-card**.
+If answers misbehave, switch off **Use the graphics card**.
+
+### Choosing the graphics card
+
+**Settings → Models → Graphics card** says which card the models are on and lets you pick another.
+*Automatic* leaves it to the library: every separate card, or the built-in one if that is all there
+is. Naming the built-in one is the only way to use it in a computer that also has a separate card.
+A change applies the next time a model loads.
+
+### NVIDIA speed-up (optional, experimental)
+
+Nova reaches every make of card through Vulkan. For an NVIDIA card it can use NVIDIA's CUDA
+instead, which is usually quicker. The row appears under **Graphics card** when an NVIDIA card is
+the one in use. It is a large download, so nothing is fetched until you press **Download**:
+
+| Part | From | Size |
+| --- | --- | --- |
+| LLamaSharp's CUDA 12 build of llama.cpp | nuget.org | 228 MB |
+| NVIDIA's CUDA 12.8 runtime (cudart, cuBLAS) | developer.download.nvidia.com | 540 MB |
+
+That is about 770 MB to download and 1.3 GB on disk, kept with the models. Each part is checked
+against its published fingerprint. It needs an NVIDIA driver that supports CUDA 12, and Nova
+restarts once to start using it. The row has a switch to turn it off and a button to remove it.
+
+If it cannot start (an old driver, say), Nova carries on with Vulkan, then the processor, and the
+row says so. The error log, `%APPDATA%\NovaVoice\nova.log`, records which libraries were loaded.
+**This has not yet been run on an NVIDIA card.** Vulkan on NVIDIA and Intel graphics has not been
+tried either.
 
 Qwen2.5 3B and 7B and Qwen3.5 2B were tried too and are not offered: the 3B did no better than
 the 1.5B and is not licensed for business, the 7B was matched by the 4B in far more memory, and
@@ -306,7 +332,7 @@ Everything stays on the computer. Your voice is turned into text in memory and n
 | Downloaded models | `%LOCALAPPDATA%\NovaVoice\models` |
 | Settings | `%APPDATA%\NovaVoice\settings.json` |
 | History, your commands, words and shortcuts (encrypted for your Windows account) | `%APPDATA%\NovaVoice` |
-| Error log (kinds of error only, never what was said) | `%APPDATA%\NovaVoice\nova.log` |
+| Log (kinds of error, and which graphics libraries loaded; never what was said) | `%APPDATA%\NovaVoice\nova.log` |
 
 History can be switched off or erased under **Settings → General**. The only network use is
 downloading a model when you ask for it.

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Windows;
 using Microsoft.Win32;
 using Nova.App.Overlay;
@@ -13,8 +14,10 @@ namespace Nova.App;
 
 public partial class App : Application
 {
-    private const string InstanceName = @"Local\NovaVoice.Instance";
-    private const string ShowSignalName = @"Local\NovaVoice.Show";
+    // NOVA_INSTANCE lets a test copy run beside the real one, which would otherwise take its place.
+    private static readonly string Instance = Environment.GetEnvironmentVariable("NOVA_INSTANCE") ?? "";
+    private static readonly string InstanceName = @"Local\NovaVoice.Instance" + Instance;
+    private static readonly string ShowSignalName = @"Local\NovaVoice.Show" + Instance;
 
     private Mutex? _instance;
     private EventWaitHandle? _showSignal;
@@ -58,6 +61,21 @@ public partial class App : Application
         // Installing and uninstalling come before the one-Nova rule: an older copy may be running.
         if (RunSetup(e.Args)) return;
 
+        // A restart is started by the copy it replaces, which is still closing.
+        if (Array.IndexOf(e.Args, "--after") is >= 0 and var at && at + 1 < e.Args.Length &&
+            int.TryParse(e.Args[at + 1], out var closing))
+        {
+            try
+            {
+                using var old = Process.GetProcessById(closing);
+                old.WaitForExit(TimeSpan.FromSeconds(20));
+            }
+            catch (ArgumentException)
+            {
+                // Already gone.
+            }
+        }
+
         // One Nova at a time; a second launch just shows the first.
         _instance = new Mutex(true, InstanceName, out var first);
         if (!first)
@@ -74,6 +92,7 @@ public partial class App : Application
         var protector = new DpapiProtector();
         var data = new DataStore(AppPaths.Data, protector);
         Theme.Apply(data.Settings.Appearance);
+        CudaBackend.Enabled &= data.Settings.UseCuda; // before the first model is loaded
 
         var catalog = new AppCatalog();
         // Listing installed apps takes a moment, so do it before the first "open" needs it.
@@ -83,9 +102,9 @@ public partial class App : Application
             var chosen = ModelPack.ReasonerById(data.Settings.LanguageModel);
             return ModelManager.IsInstalled(chosen) ? chosen
                 : ModelPack.Reasoners.FirstOrDefault(ModelManager.IsInstalled) ?? ModelPack.Reasoner;
-        }, useGraphics: () => data.Settings.UseGraphicsCard);
+        }, useGraphics: () => data.Settings.UseGraphicsCard, device: () => data.Settings.GraphicsDevice);
         var delegates = new DelegateModels(reasoner, () => data.Settings.EverydayLanguage,
-            () => data.Settings.UseGraphicsCard);
+            () => data.Settings.UseGraphicsCard, () => data.Settings.GraphicsDevice);
         var executor = new ActionExecutor(catalog, () => data.Settings.ConfirmDestructive,
             () => delegates.Chooser ?? (data.Settings.EverydayLanguage && reasoner.Available ? reasoner : null));
         var engine = new NovaEngine(data, executor, interpreter: reasoner, delegates: delegates);
@@ -220,6 +239,17 @@ public partial class App : Application
     {
         if (_window is not null) _window.Quitting = true;
         Shutdown();
+    }
+
+    /// <summary>Closes Nova and opens it again, for a change that only takes hold as it starts.</summary>
+    public void Restart()
+    {
+        if (Environment.ProcessPath is not { } program) return;
+        var start = new ProcessStartInfo(program) { UseShellExecute = false };
+        start.ArgumentList.Add("--after");
+        start.ArgumentList.Add(Environment.ProcessId.ToString());
+        using var _ = Process.Start(start);
+        Quit();
     }
 
     protected override void OnSessionEnding(SessionEndingCancelEventArgs e)

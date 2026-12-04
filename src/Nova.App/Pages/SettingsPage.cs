@@ -5,6 +5,7 @@ using Nova.Core.Data;
 using Nova.Core.Input;
 using Nova.Core.Text;
 using Nova.Engine.Audio;
+using Nova.Engine.Reasoning;
 using Nova.Engine.Speech;
 
 namespace Nova.App.Pages;
@@ -293,7 +294,13 @@ public sealed class SettingsPage : UserControl, IPage
                 {
                     S.UseGraphicsCard = v;
                     Save();
+                    Refresh();
                 })));
+        if (installed.Count > 0 && S.UseGraphicsCard)
+        {
+            body.Children.Add(GraphicsCardRow());
+            if (NvidiaRow() is { } nvidia) body.Children.Add(nvidia);
+        }
 
         // With the switch off no model is in use; choosing one turns it on.
         var current = S.EverydayLanguage
@@ -326,6 +333,167 @@ public sealed class SettingsPage : UserControl, IPage
         var speech = ModelPack.ChosenRecognizer(S.SpeechModel);
         _left.Children.Add(MemoryUse.Card(speech, SpeechName(speech), current,
             current is null ? null : LanguageName(current)));
+    }
+
+    // Which graphics card the models run on, and which one they are on now.
+    private UIElement GraphicsCardRow()
+    {
+        if (GraphicsCards.Cached is not { } cards)
+        {
+            // Finding them loads the library, which takes a moment: not on this thread.
+            _ = Task.Run(GraphicsCards.List).ContinueWith(_ => Dispatcher.BeginInvoke(Refresh), TaskScheduler.Default);
+            return Ui.Row("Graphics card", "Looking for graphics cards…");
+        }
+
+        if (cards.Count == 0)
+            return Ui.Row("Graphics card", "None found, so the models run on the processor.");
+
+        var automatic = string.Join(" and ", GraphicsCards.Automatic(cards).Select(c => c.Name));
+        var options = new List<(string, string)> { ("", "Automatic") };
+        options.AddRange(cards.Select(c => (c.Name, $"{c.Name}, {(c.Integrated ? "integrated" : "dedicated")}")));
+        var chosen = S.GraphicsDevice.Length > 0 && GraphicsCards.Named(cards, S.GraphicsDevice) is { } found ? found.Name : "";
+        var choice = Ui.Choice(options, chosen, "Graphics card", value =>
+        {
+            S.GraphicsDevice = value;
+            Save();
+            // Whatever is loaded stays where it is until it is next loaded, so let it go now.
+            _ = Task.Run(() =>
+            {
+                _services.Reasoner.Unload();
+                _services.Delegates?.Unload();
+            }).ContinueWith(_ => Dispatcher.BeginInvoke(Refresh), TaskScheduler.Default);
+        });
+        choice.MaxWidth = 210;
+
+        var loaded = _services.Reasoner.LoadedOn.Count > 0 ? _services.Reasoner.LoadedOn : _services.Delegates?.LoadedOn ?? [];
+        var about = loaded.Count > 0
+            ? "In use: " + string.Join(" and ", loaded)
+            : _services.Reasoner.Loaded || _services.Delegates?.LoadedAny == true
+                ? "In use: the processor"
+                // With one card there is nothing to say; with several, which one is the point.
+                : cards.Count > 1 && chosen.Length == 0 ? "Would use " + automatic : "Not loaded yet";
+        return Ui.Row("Graphics card", about, choice);
+    }
+
+    // The download in progress, kept so its progress stays put whatever else is looked at.
+    private FrameworkElement? _nvidiaDownload;
+    private string _nvidiaNote = "";
+
+    // For an NVIDIA card: running the models its own way, which is an extra download and a restart.
+    private UIElement? NvidiaRow()
+    {
+        if (GraphicsCards.Cached is not { } cards) return null;
+        var selected = GraphicsCards.Named(cards, S.GraphicsDevice) is { } named ? [named] : GraphicsCards.Automatic(cards);
+        // Once it is here it stays on offer, so it can be switched off or removed if it will not start.
+        if (!CudaBackend.IsInstalled && !selected.Any(c => c.Nvidia)) return null;
+
+        if (!CudaBackend.IsInstalled)
+        {
+            if (_nvidiaDownload is { } running)
+            {
+                (running.Parent as Panel)?.Children.Remove(running);
+                return running;
+            }
+
+            return CudaBackend.DriverCanRun ? NvidiaDownloadRow()
+                : Ui.Row("NVIDIA speed-up", DriverProblem());
+        }
+
+        // What was chosen at the start is what is running; a change since needs a restart.
+        var wanted = S.UseCuda && CudaBackend.DriverCanRun;
+        var pending = wanted != CudaBackend.Tried;
+        var about = pending ? (wanted ? "Restart Nova to start using it." : "Restart Nova to stop using it.")
+            : CudaBackend.Tried && GraphicsCards.UsingCuda
+                ? LocalReasoner.GraphicsFailed
+                    ? "It started but could not run the models, so they are on the processor. Turn it off and restart to go back to the standard route."
+                    : "In use: the models run through NVIDIA’s CUDA."
+            : CudaBackend.Tried ? "It could not start on this computer. Turn it off and restart to go back to the standard route."
+            : !S.UseCuda ? "Off."
+            : DriverProblem();
+        if (_nvidiaNote.Length > 0) about = _nvidiaNote;
+
+        var controls = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        if (pending)
+            controls.Children.Add(Ui.Button("Restart", () => ((App)Application.Current).Restart()));
+        else if (!CudaBackend.Tried)
+            controls.Children.Add(Ui.Button("Remove", () =>
+            {
+                try
+                {
+                    CudaBackend.Remove();
+                    _nvidiaNote = "";
+                }
+                catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException)
+                {
+                    _nvidiaNote = "It could not be removed: " + e.Message;
+                }
+
+                Refresh();
+            }));
+        var toggle = Ui.Switch(S.UseCuda, "NVIDIA speed-up", v =>
+        {
+            S.UseCuda = v;
+            _nvidiaNote = "";
+            Save();
+            Refresh();
+        });
+        toggle.Margin = new Thickness(12, 0, 0, 0);
+        controls.Children.Add(toggle);
+        return Ui.Row("NVIDIA speed-up", about, controls);
+    }
+
+    private static string DriverProblem() => CudaBackend.DriverVersion == 0
+        ? "It needs the NVIDIA driver, which could not be found."
+        : $"Your NVIDIA driver is too old for it: it supports CUDA {CudaBackend.DriverName}, and this needs 12 or later. Update the driver to use it.";
+
+    private UIElement NvidiaDownloadRow()
+    {
+        var bar = new ProgressBar { Maximum = 100, Visibility = Visibility.Collapsed, Margin = new Thickness(0, 6, 0, 0) };
+        // A big download, so the size is said outright.
+        var status = Ui.Text($"Faster on NVIDIA cards, through CUDA. A large download (about {Ui.FileSize(CudaBackend.Bytes)}) and a restart.", "Hint");
+        status.Text = _nvidiaNote.Length > 0 ? _nvidiaNote : status.Text;
+        var button = Ui.Button("Download", () => { });
+        button.ToolTip = $"From nuget.org and nvidia.com. About {Ui.FileSize(CudaBackend.UnpackedBytes)} once unpacked.";
+        Border? row = null;
+        button.Click += async (_, _) =>
+        {
+            button.IsEnabled = false;
+            bar.Visibility = Visibility.Visible;
+            _nvidiaNote = "";
+            var progress = new Progress<DownloadProgress>(p =>
+            {
+                bar.Value = p.Received * 100.0 / Math.Max(1, p.Total);
+                status.Text = Ui.Downloading(p);
+            });
+            _nvidiaDownload = row;
+            var finished = false;
+            try
+            {
+                await CudaBackend.InstallAsync(progress);
+                finished = true;
+            }
+            catch (Exception e) when (e is System.IO.IOException or System.Net.Http.HttpRequestException or System.IO.InvalidDataException)
+            {
+                _nvidiaNote = "Download failed: " + e.Message;
+                status.Text = _nvidiaNote;
+                button.IsEnabled = true;
+            }
+            finally
+            {
+                _nvidiaDownload = null;
+            }
+
+            if (!finished) return;
+            S.UseCuda = true;
+            Save();
+            Refresh();
+        };
+
+        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        words.Children.Add(Ui.Text("NVIDIA speed-up"));
+        words.Children.Add(status);
+        words.Children.Add(bar);
+        return row = Ui.Line(words, button);
     }
 
     // Under a model that is here: the word that hands it one request.

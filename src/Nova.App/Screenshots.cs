@@ -23,6 +23,11 @@ internal static class Screenshots
         Environment.SetEnvironmentVariable("NOVA_MODELS", AppPaths.Models);
         Environment.SetEnvironmentVariable("NOVA_HOME", home);
         Pages.PlanetFigures.MicrophoneForPictures = "Headset Microphone";
+        Nova.Engine.Reasoning.GraphicsCards.Pretend(
+        [
+            new("Vulkan0", "NVIDIA GeForce RTX 4070", Integrated: false, Bytes: 12L << 30),
+            new("Vulkan1", "AMD Radeon(TM) Graphics", Integrated: true, Bytes: 16L << 30),
+        ]);
         try
         {
             var data = new DataStore(AppPaths.Data, new DpapiProtector());

@@ -17,13 +17,34 @@ public sealed class DelegateModels : IDisposable
     private LocalReasoner? _other;
 
     private readonly Func<bool>? _useGraphics;
+    private readonly Func<string>? _device;
 
-    public DelegateModels(LocalReasoner everyday, Func<bool> everydayOn, Func<bool>? useGraphics = null)
+    public DelegateModels(LocalReasoner everyday, Func<bool> everydayOn, Func<bool>? useGraphics = null,
+        Func<string>? device = null)
     {
         _useGraphics = useGraphics;
+        _device = device;
         _everyday = everyday;
         _everydayOn = everydayOn;
         _idle = new Timer(_ => Unload());
+    }
+
+    /// <summary>Where the model loaded for a nickname is running, by card name; empty if nothing is loaded or it is on the processor.</summary>
+    public IReadOnlyList<string> LoadedOn
+    {
+        get
+        {
+            lock (_gate) return _other?.LoadedOn ?? [];
+        }
+    }
+
+    /// <summary>A model loaded for a nickname is in memory.</summary>
+    public bool LoadedAny
+    {
+        get
+        {
+            lock (_gate) return _other is { Loaded: true };
+        }
     }
 
     /// <summary>The model whose request is being carried out, if a keyword chose it.</summary>
@@ -50,7 +71,7 @@ public sealed class DelegateModels : IDisposable
             {
                 _other?.Dispose();
                 var pack = Pack(id)!;
-                _other = new LocalReasoner(() => pack, useGraphics: _useGraphics);
+                _other = new LocalReasoner(() => pack, useGraphics: _useGraphics, device: _device);
             }
 
             _idle.Change(Kept, Timeout.InfiniteTimeSpan);

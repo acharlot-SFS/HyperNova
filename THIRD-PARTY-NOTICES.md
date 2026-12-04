@@ -30,6 +30,16 @@ notices are published in those repositories.
 | Qwen3.5 4B | Alibaba Cloud (Qwen), packaged by Unsloth | Apache 2.0 |
 | Gemma 4 E4B | Google, packaged by the llama.cpp project | Apache 2.0 |
 
+## Downloaded only if you choose the NVIDIA speed-up
+
+These are fetched when you press Download on that row. They are not part of this repository or of
+Nova's own download.
+
+| Library | By | Licence |
+| --- | --- | --- |
+| LLamaSharp CUDA 12 backend (llama.cpp built for CUDA), from nuget.org | SciSharp STACK and the ggml authors | MIT |
+| CUDA runtime and cuBLAS (cudart64_12.dll, cublas64_12.dll, cublasLt64_12.dll), from developer.download.nvidia.com | NVIDIA | [NVIDIA CUDA Toolkit licence](https://docs.nvidia.com/cuda/eula/) |
+
 ## The MIT licence
 
 Applies to each library marked MIT above, with the copyright shown beside it.

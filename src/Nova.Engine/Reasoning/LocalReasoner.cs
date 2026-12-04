@@ -81,25 +81,47 @@ public sealed class LocalReasoner : ICommandInterpreter, IItemChooser
         {
             NativeLibraryConfig.All.WithLogCallback((level, message) =>
             {
-                if (GraphicsLine.Match(message) is { Success: true } found) Graphics ??= found.Groups[1].Value.Trim();
+                if (GraphicsLine.Match(message) is { Success: true } found)
+                    Graphics ??= (found.Groups[1].Success ? found.Groups[1] : found.Groups[2]).Value.Trim();
+                else if (LoadingLine.IsMatch(message)) Log.Info("Library: " + Tidy(message));
             });
+            CudaBackend.Prepare();
         }
         catch (InvalidOperationException) { }
     }
 
     // "ggml_vulkan: 0 = AMD Radeon(TM) 880M Graphics (AMD proprietary driver) | uma: 1 | ..."
-    private static readonly Regex GraphicsLine = new(@"ggml_vulkan: 0 = (.+?) \(", RegexOptions.Compiled);
+    // "  Device 0: NVIDIA GeForce RTX 4070, compute capability 8.9, VMM: yes"
+    private static readonly Regex GraphicsLine = new(
+        @"ggml_vulkan: 0 = (.+?) \(|Device 0: (.+?), compute capability", RegexOptions.Compiled);
+
+    // What the loader says about which libraries it took, kept in the local log for working out why a
+    // card was or was not used.
+    private static readonly Regex LoadingLine = new(
+        @"^(Successfully loaded|Failed Loading|Failed loading dependency|No library was loaded)", RegexOptions.Compiled);
+
+    // Without the name of the person's Windows folder.
+    private static string Tidy(string message) =>
+        message.Trim().Replace(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "%USERPROFILE%",
+            StringComparison.OrdinalIgnoreCase);
 
     // Set once the graphics card has failed, so it is not tried again until Nova restarts.
     private static volatile bool _graphicsFailed;
+
+    /// <summary>The graphics card was tried and could not run a model, so models stay on the processor until Nova restarts.</summary>
+    public static bool GraphicsFailed => _graphicsFailed;
 
     /// <summary>The graphics card llama.cpp found, once a model has been loaded; null if none.</summary>
     public static string? Graphics { get; private set; }
 
     private readonly Func<bool> _useGraphics;
+    private readonly Func<string> _device;
 
     /// <summary>Whether the loaded model is on the graphics card.</summary>
     public bool OnGraphics { get; private set; }
+
+    /// <summary>The card or cards the loaded model is on, by name; empty when it is on the processor.</summary>
+    public IReadOnlyList<string> LoadedOn { get; private set; } = [];
 
     private bool _loadedForGraphics; // what was asked for when it was loaded
 
@@ -107,9 +129,11 @@ public sealed class LocalReasoner : ICommandInterpreter, IItemChooser
     private ModelPack? _loadedPack;
     private (ModelPack Pack, string Message)? _failure;
 
-    public LocalReasoner(Func<ModelPack>? model = null, int? threads = null, Func<bool>? useGraphics = null)
+    public LocalReasoner(Func<ModelPack>? model = null, int? threads = null, Func<bool>? useGraphics = null,
+        Func<string>? device = null)
     {
         _useGraphics = useGraphics ?? (static () => true);
+        _device = device ?? (static () => "");
         _selected = model ?? (() => ModelPack.Reasoner);
         // Half the logical processors is roughly the physical core count; more only adds contention.
         _threads = threads ?? Math.Clamp(Environment.ProcessorCount / 2, 1, 8);
@@ -174,10 +198,15 @@ public sealed class LocalReasoner : ICommandInterpreter, IItemChooser
     {
         ContextSize = (uint)contextSize,
         GpuLayerCount = graphics ? 999 : 0,
+        // Naming the card is also how an integrated one is used in a computer with a dedicated one.
+        Devices = graphics && ChosenCard() is { } card ? [card.Id] : [],
         Threads = _threads,
         BatchThreads = _threads,
         BatchSize = 512,
     };
+
+    // The card chosen in settings, if it is still there; otherwise llama.cpp picks.
+    private GraphicsCard? ChosenCard() => GraphicsCards.Named(GraphicsCards.List(), _device());
 
     // On the graphics card a failure is thrown, for the caller to try the CPU instead.
     private bool TryLoad(ModelPack pack, bool graphics)
@@ -205,6 +234,9 @@ public sealed class LocalReasoner : ICommandInterpreter, IItemChooser
             _loadedPack = pack;
             _failure = null;
             OnGraphics = _loadedForGraphics = graphics;
+            LoadedOn = graphics
+                ? [.. (ChosenCard() is { } chosen ? [chosen] : GraphicsCards.Automatic(GraphicsCards.List())).Select(c => c.Name)]
+                : [];
             return true;
         }
         catch (Exception e) when (!graphics)
@@ -379,6 +411,7 @@ public sealed class LocalReasoner : ICommandInterpreter, IItemChooser
         _weights = null;
         _loadedPack = null;
         OnGraphics = false;
+        LoadedOn = [];
     }
 
     public void Dispose()
