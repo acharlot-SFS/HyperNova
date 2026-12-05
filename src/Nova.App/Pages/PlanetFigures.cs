@@ -21,6 +21,14 @@ internal sealed class PlanetFigures : Grid
     private readonly Ellipse _light = new() { Width = 9, Height = 9, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
     private readonly Border _rule;
     private readonly StackPanel _figures;
+    private readonly StackPanel _advice;
+
+    // Words in the names of the microphones built into a computer, which pick up the room as well.
+    private static readonly string[] BuiltIn = ["array", "laptop", "built-in", "builtin", "internal", "integrated"];
+
+    /// <summary>True when this looks like the computer's own microphone, not a headset or a separate one.</summary>
+    internal static bool LooksBuiltIn(string name) =>
+        BuiltIn.Any(word => name.Contains(word, StringComparison.OrdinalIgnoreCase));
 
     public PlanetFigures(AppServices services, SolidColorBrush colour)
     {
@@ -45,6 +53,7 @@ internal sealed class PlanetFigures : Grid
         _figures = new StackPanel { Margin = new Thickness(0, 0, 0, 14), Children = { both, _off } };
 
         var label = Ui.Text("Microphone", "Hint");
+        // Built below, once the hint exists.
         var heading = new StackPanel
         {
             Orientation = Orientation.Horizontal,
@@ -55,6 +64,29 @@ internal sealed class PlanetFigures : Grid
         _which.FontSize = 13;
         _which.TextWrapping = TextWrapping.Wrap;
         _which.Margin = new Thickness(0, 3, 0, 0);
+
+        var headphones = new System.Windows.Shapes.Path
+        {
+            Data = Geometry.Parse("M4,15 V12 A8,8 0 0 1 20,12 V15 M4,13 H7 V19 H4 Z M20,13 H17 V19 H20 Z"),
+            StrokeThickness = 1.8,
+            Width = 14,
+            Height = 14,
+            Stretch = Stretch.Uniform,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 6, 0),
+        };
+        headphones.SetResourceReference(Shape.StrokeProperty, "Muted");
+        var advice = Ui.Text("A headset works best.", "Hint");
+        advice.FontSize = 12;
+        _advice = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Margin = new Thickness(12, 0, 0, 0),
+            Children = { headphones, advice },
+        };
+
+        heading.Children.Add(_advice);
 
         var tint = colour.Color;
         tint.A = 0x44;
@@ -101,6 +133,10 @@ internal sealed class PlanetFigures : Grid
 
         _light.SetResourceReference(Shape.FillProperty, broken ? "Bad" : missing ? "Warn" : "Good");
         Set(_which, name);
+
+        // Only for the microphone that will be used, and only if it is the computer's own.
+        var inUse = chosen.Length > 0 && !missing ? chosen : MicrophoneForPictures ?? DefaultMicrophone.Name() ?? "";
+        _advice.Visibility = !broken && LooksBuiltIn(inUse) ? Visibility.Visible : Visibility.Collapsed;
     }
 
     // Only when it differs, so that text being highlighted is left alone.
