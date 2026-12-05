@@ -64,12 +64,15 @@ public partial class MainWindow : Window
         return MA_NOACTIVATE;
     }
 
-    public void ShowSetup()
+    public void ShowSetup() => ShowSetup(0);
+
+    internal void ShowSetup(int step)
     {
         _setup = true;
         Navigation.Visibility = ModePanel.Visibility = Visibility.Hidden;
         foreach (var button in Navigation.Children.OfType<RadioButton>()) button.IsChecked = false;
         var setup = new SetupPage(_services) { MaxWidth = 640 };
+        setup.GoTo(step);
         setup.Finished += () =>
         {
             _setup = false;

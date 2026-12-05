@@ -90,8 +90,11 @@ internal static class Screenshots
                 for (var pass = 0; pass < 2; pass++)
                     Save(window, 1124, 1010, Path.Combine(folder, $"{theme}-guide.png".ToLowerInvariant()));
 
-                window.ShowSetup();
-                Save(window, 1124, 741, Path.Combine(folder, $"{theme}-setup.png".ToLowerInvariant()));
+                foreach (var step in new[] { 0, 1, 2 })
+                {
+                    window.ShowSetup(step);
+                    Save(window, 1124, 741, Path.Combine(folder, $"{theme}-setup{(step == 0 ? "" : "-" + (step + 1))}.png".ToLowerInvariant()));
+                }
                 window.Close();
             }
 
