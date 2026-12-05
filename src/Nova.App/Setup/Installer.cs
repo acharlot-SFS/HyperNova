@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO.Compression;
 using Microsoft.Win32;
+using Nova.Engine.Speech;
 
 namespace Nova.App.Setup;
 
@@ -65,17 +66,20 @@ internal static class Installer
     private static Version Short(Version version) => new(version.Major, version.Minor, Math.Max(0, version.Build));
 
     /// <summary>Installs this copy, over an older one if there is one. Nova is closed first.</summary>
-    public static void Install(InstallPlace place)
+    /// <param name="step">Told in plain words what is being done, as each part begins.</param>
+    public static void Install(InstallPlace place, Action<string>? step = null)
     {
         var source = Environment.ProcessPath ?? throw new InvalidOperationException("Cannot find this program.");
         Directory.CreateDirectory(place.Folder);
 
         // Copied alongside first, so a failure leaves the old program as it was.
+        step?.Invoke("Getting ready");
         var arriving = place.Program + ".new";
         File.Copy(source, arriving, overwrite: true);
-        CloseRunning(place);
+        CloseRunning(place, () => step?.Invoke("Closing Nova"));
 
         // Libraries from an older version must not be left to be loaded by the new one.
+        step?.Invoke("Putting Nova in place");
         Retry(() =>
         {
             var runtimes = Path.Combine(place.Folder, "runtimes");
@@ -87,6 +91,7 @@ internal static class Installer
             Retry(() => archive.ExtractToDirectory(place.Folder, overwriteFiles: true));
         Retry(() => File.Move(arriving, place.Program, overwrite: true));
 
+        step?.Invoke("Adding Nova to Start and to Apps");
         MakeShortcut(place);
         Register(place);
     }
@@ -95,9 +100,11 @@ internal static class Installer
     /// Removes the program, its Start menu entry and its start-up entry; the settings, history and
     /// models only if asked. The program's own folder goes a moment after this process ends.
     /// </summary>
-    public static void Uninstall(InstallPlace place, bool removeData)
+    public static void Uninstall(InstallPlace place, bool removeData, Action<string>? step = null)
     {
+        step?.Invoke("Closing Nova");
         CloseRunning(place);
+        step?.Invoke("Removing Nova");
         File.Delete(place.Shortcut);
         using (var run = Registry.CurrentUser.OpenSubKey(InstallPlace.RunKey, writable: true))
         {
@@ -110,6 +117,7 @@ internal static class Installer
 
         if (removeData)
         {
+            step?.Invoke("Deleting your settings, history and models");
             foreach (var folder in place.DataFolders.Where(Directory.Exists))
                 Retry(() => Directory.Delete(folder, recursive: true));
         }
@@ -132,6 +140,19 @@ internal static class Installer
         using var _ = Process.Start(later);
     }
 
+    /// <summary>
+    /// The speech models a fresh install needs and does not have: the speech detector, and the
+    /// English recognizer unless some recognizer is already there.
+    /// </summary>
+    public static IReadOnlyList<ModelPack> ModelsToFetch()
+    {
+        var needed = new List<ModelPack>();
+        if (!ModelManager.IsInstalled(ModelPack.Vad)) needed.Add(ModelPack.Vad);
+        ModelPack[] recognizers = [ModelPack.ParakeetEnglish, ModelPack.ParakeetMultilingual, ModelPack.ParakeetSmall, ModelPack.Canary];
+        if (!recognizers.Any(ModelManager.IsInstalled)) needed.Add(ModelPack.ParakeetEnglish);
+        return needed;
+    }
+
     /// <summary>Starts the installed copy.</summary>
     public static void Open(InstallPlace place)
     {
@@ -140,7 +161,7 @@ internal static class Installer
 
     // Any copy of Nova holds its files, and only one can run at a time. In a sandbox, only the
     // sandbox's own copy is touched.
-    private static void CloseRunning(InstallPlace place)
+    private static void CloseRunning(InstallPlace place, Action? closing = null)
     {
         foreach (var process in Process.GetProcessesByName("Nova"))
         {
@@ -154,6 +175,8 @@ internal static class Installer
                         ? path.StartsWith(place.Folder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
                         : FileVersionInfo.GetVersionInfo(path).ProductName == "Nova Voice";
                     if (!ours) continue;
+                    closing?.Invoke();
+                    closing = null; // said once
                     process.Kill();
                     process.WaitForExit(10_000);
                 }

@@ -437,6 +437,8 @@ public sealed class NovaEngine : IDisposable
             return;
         }
 
+        Log.Info($"Microphone open {Environment.TickCount64 - at} ms after the key went down");
+
         // Loading while the command is still being said saves waiting for it afterwards.
         if (CommandMode) PrepareInterpreter();
         StateChanged?.Invoke();
@@ -604,6 +606,7 @@ public sealed class NovaEngine : IDisposable
         var woke = false;
         var enough = false;
         var talkingAgain = false;
+        string? timing = null;
         lock (_audio)
         {
             _recording?.AddRange(samples);
@@ -616,7 +619,12 @@ public sealed class NovaEngine : IDisposable
                 // room is several times louder than that; one that gates the room out altogether is
                 // taken to be awake after a second.
                 hold.Silent += samples.Length;
-                if (peak > Asleep || Duration(hold.Silent) >= LongestWake) woke = hold.Hearing = true;
+                if (peak > Asleep || Duration(hold.Silent) >= LongestWake)
+                {
+                    woke = hold.Hearing = true;
+                    timing = $"Sound came {Environment.TickCount64 - hold.PressedAt} ms after the key went down"
+                        + (peak > Asleep ? "" : " (nothing but silence, so the wait was cut off)");
+                }
             }
 
             // Hands-free can run a long while, and everything is handled at its pause, so none is kept.
@@ -641,6 +649,7 @@ public sealed class NovaEngine : IDisposable
             }
         }
 
+        if (timing is not null) Log.Info(timing);
         if (woke || talkingAgain) Notify(Hearing, "", null);
         // Not on this thread: stopping the microphone from its own callback can hang.
         if (enough)

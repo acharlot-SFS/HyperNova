@@ -275,8 +275,18 @@ public partial class PillWindow : Window
         var width = Row.Width + Pill.Padding.Left + Pill.Padding.Right + frame;
         var height = Math.Ceiling(content.Height) + Pill.Padding.Top + Pill.Padding.Bottom + frame;
 
-        // From nothing, it opens out from a circle.
-        if (appearing || fromWidth <= 0) (fromWidth, fromHeight) = (height, height);
+        // From nothing, it simply fades in at its full size, as it fades out. Only changes after
+        // that grow and shrink.
+        if (appearing || fromWidth <= 0)
+        {
+            Pill.BeginAnimation(WidthProperty, null);
+            Pill.BeginAnimation(HeightProperty, null);
+            Row.BeginAnimation(OpacityProperty, null);
+            Pill.Width = width;
+            Pill.Height = height;
+            Row.Opacity = 1;
+            return;
+        }
 
         static DoubleAnimation Ease(double from, double to) =>
             new(from, to, Change) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };

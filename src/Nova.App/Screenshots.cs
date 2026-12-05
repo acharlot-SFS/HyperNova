@@ -105,14 +105,22 @@ internal static class Screenshots
             foreach (var theme in new[] { AppTheme.Light, AppTheme.Dark })
             {
                 Theme.Apply(theme);
+                // Nothing installed there, so these are pictures of a fresh install.
+                Environment.SetEnvironmentVariable("NOVA_SETUP_SANDBOX", Path.Combine(home, "setup-sandbox"));
                 var place = Setup.InstallPlace.Current();
-                foreach (var (name, dialog) in new[]
+                foreach (var (name, stage, dialog) in new[]
                          {
-                             ("install", Setup.SetupWindow.ForInstall(place)),
-                             ("uninstall", Setup.SetupWindow.ForUninstall(place)),
+                             ("install", "ready", Setup.SetupWindow.ForInstall(place)),
+                             ("install-working", "working", Setup.SetupWindow.ForInstall(place)),
+                             ("install-done", "done", Setup.SetupWindow.ForInstall(place)),
+                             ("install-failed", "failed", Setup.SetupWindow.ForInstall(place)),
+                             ("uninstall", "ready", Setup.SetupWindow.ForUninstall(place)),
+                             ("uninstall-working", "working", Setup.SetupWindow.ForUninstall(place)),
+                             ("uninstall-done", "done", Setup.SetupWindow.ForUninstall(place)),
                          })
                 {
-                    Save(dialog, 444, name == "install" ? 220 : 250, Path.Combine(folder, $"{theme}-setup-{name}.png".ToLowerInvariant()));
+                    dialog.Preview(stage);
+                    Save(dialog, 520, 356, Path.Combine(folder, $"{theme}-setup-{name}.png".ToLowerInvariant()));
                     dialog.Close();
                 }
             }
