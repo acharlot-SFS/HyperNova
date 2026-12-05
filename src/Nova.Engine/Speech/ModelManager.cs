@@ -123,6 +123,43 @@ public static class ModelManager
 
     public static bool IsInstalled(ModelPack pack) => pack.Files.All(f => File.Exists(Path.Combine(FolderOf(pack), f)));
 
+    /// <summary>
+    /// Waits until every file of a model can be opened and read right through. The speech library
+    /// reads them itself and does not stop to ask: a file that is still held by Windows (for instance
+    /// while it checks something just installed) makes it fail with a crash instead of an error.
+    /// Reading them also brings them into memory, so loading is then quicker.
+    /// </summary>
+    public static void WaitUntilReadable(ModelPack pack, int seconds = 60)
+    {
+        var buffer = new byte[1 << 20];
+        var clock = Stopwatch.StartNew();
+        var waited = false;
+        foreach (var name in pack.Files)
+        {
+            var path = Path.Combine(FolderOf(pack), name);
+            for (var attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete,
+                        buffer.Length, FileOptions.SequentialScan);
+                    if (file.Length == 0) throw new InvalidDataException($"{name} is empty.");
+                    while (file.Read(buffer, 0, buffer.Length) > 0) { }
+                    break;
+                }
+                catch (Exception e) when (e is IOException and not (FileNotFoundException or DirectoryNotFoundException) or UnauthorizedAccessException
+                                          && clock.Elapsed.TotalSeconds < seconds)
+                {
+                    if (!waited) Log.Info($"{pack.Title}: waiting for {name} to be readable ({e.GetType().Name})");
+                    waited = true;
+                    Thread.Sleep(Math.Min(500, 50 * attempt));
+                }
+            }
+        }
+
+        if (waited) Log.Info($"{pack.Title}: readable after {clock.ElapsedMilliseconds} ms");
+    }
+
     /// <summary>Deletes a model's files, and any part-finished download of it.</summary>
     public static void Uninstall(ModelPack pack)
     {

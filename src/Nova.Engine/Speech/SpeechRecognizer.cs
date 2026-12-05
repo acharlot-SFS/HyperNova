@@ -28,7 +28,40 @@ public sealed class SpeechRecognizer : IDisposable
         if (!ModelManager.IsInstalled(pack))
             throw new FileNotFoundException($"{pack.Title} is not downloaded yet.");
         _pack = pack;
-        _recognizer = Load(pack);
+        _recognizer = LoadCarefully(pack);
+    }
+
+    // A crash inside the speech library cannot be caught, so leave a note first that is removed once
+    // loading has gone through. If Nova is found with it next time, the log says where it was.
+    private static OfflineRecognizer LoadCarefully(ModelPack pack)
+    {
+        var note = Path.Combine(AppPaths.Data, "loading-speech-model.txt");
+        try
+        {
+            if (File.Exists(note))
+                Log.Info("Last time Nova stopped while loading the speech model: " + File.ReadAllText(note).Trim());
+            File.WriteAllText(note, $"{pack.Title}, started {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+        }
+        catch (IOException)
+        {
+            // Only a note; loading goes ahead without it.
+        }
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        ModelManager.WaitUntilReadable(pack);
+        var readable = clock.ElapsedMilliseconds;
+        var recognizer = Load(pack);
+        Log.Info($"Speech model {pack.Title} loaded: files read in {readable} ms, started in {clock.ElapsedMilliseconds - readable} ms");
+        try
+        {
+            File.Delete(note);
+        }
+        catch (IOException)
+        {
+            // It will be reported as a crash next time; harmless.
+        }
+
+        return recognizer;
     }
 
     /// <summary>True once enough has been heard that <see cref="Refresh"/> would free memory.</summary>

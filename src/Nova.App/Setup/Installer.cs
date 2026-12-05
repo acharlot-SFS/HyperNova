@@ -156,6 +156,22 @@ internal static class Installer
     /// <summary>Starts the installed copy.</summary>
     public static void Open(InstallPlace place)
     {
+        // Files only just written may still be being checked by Windows, which makes a program started
+        // at once on them slow to start. Reading them through first lets that finish.
+        var buffer = new byte[1 << 20];
+        foreach (var path in new[] { place.Program }.Concat(Directory.EnumerateFiles(place.Folder, "*", SearchOption.AllDirectories)).Distinct())
+        {
+            try
+            {
+                using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, buffer.Length, FileOptions.SequentialScan);
+                while (file.Read(buffer, 0, buffer.Length) > 0) { }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // Starting it is still the right thing to do.
+            }
+        }
+
         using var _ = Process.Start(new ProcessStartInfo(place.Program) { UseShellExecute = false, WorkingDirectory = place.Folder });
     }
 
