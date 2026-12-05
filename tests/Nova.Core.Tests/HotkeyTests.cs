@@ -31,6 +31,32 @@ public class HotkeyTests
     }
 
     [Fact]
+    public void ARelease_unseen_in_an_administrator_window_is_noticed_and_the_next_press_works()
+    {
+        var keys = Button(HotkeyKind.RightAlt);
+        Assert.Equal(HotkeyEvent.Started, keys.Handle(RightAlt, true).Event);
+        Assert.Equal(HotkeyEvent.None, keys.Sweep(blind: false).Event); // nothing to go on yet
+        Assert.Equal(HotkeyEvent.Stopped, keys.Sweep(blind: true).Event);
+        Assert.False(keys.Holding);
+        Assert.Equal(HotkeyEvent.None, keys.Sweep(blind: true).Event); // only once
+        // The release was never seen, yet the next press starts again rather than counting as a repeat.
+        Assert.Equal(HotkeyEvent.Started, keys.Handle(RightAlt, true).Event);
+    }
+
+    [Fact]
+    public void A_shown_key_that_is_really_up_ends_the_hold_without_being_blind()
+    {
+        // Ctrl alone is passed through to other apps, so Windows can be asked whether it is still down.
+        var held = true;
+        var keys = Button(HotkeyKind.LeftCtrl, stillDown: _ => held);
+        Assert.Equal(HotkeyEvent.Started, keys.Handle(LeftCtrl, true).Event);
+        Assert.Equal(HotkeyEvent.None, keys.Sweep(blind: false).Event);
+        held = false;
+        Assert.Equal(HotkeyEvent.Stopped, keys.Sweep(blind: false).Event);
+        Assert.Equal(HotkeyEvent.Started, keys.Handle(LeftCtrl, true).Event);
+    }
+
+    [Fact]
     public void AnotherKeyWhileHoldingCancels()
     {
         var keys = Button(HotkeyKind.RightAlt);

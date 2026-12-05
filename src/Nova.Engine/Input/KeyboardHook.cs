@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using Microsoft.Win32;
 using Nova.Core.Data;
 using Nova.Core.Input;
+using Nova.Engine.Windows;
 
 namespace Nova.Engine.Input;
 
@@ -42,7 +43,10 @@ public sealed class KeyboardHook : IDisposable
         _thread.Start();
         _ready.Wait(TimeSpan.FromSeconds(5));
         if (_hook == 0) Log.Error("Could not install the keyboard hook; hotkeys are unavailable.");
+        _watcher = new Timer(Watch, null, 60, 60);
     }
+
+    private readonly Timer _watcher;
 
     /// <summary>
     /// Releases a held button as far as other apps are concerned, because Nova Mode began
@@ -244,8 +248,29 @@ public sealed class KeyboardHook : IDisposable
     // Releases that happen on the lock screen never reach the hook.
     private void OnSessionSwitch(object sender, SessionSwitchEventArgs e) => _tracker.Reset();
 
+    // Windows hides keys from the hook while a program running as administrator is in front, so
+    // a release there is never seen. While the button is held, look at the real state.
+    private void Watch(object? _)
+    {
+        try
+        {
+            if (!_tracker.Holding) return;
+            var result = _tracker.Sweep(blind: ForegroundApp.Current().OutOfReach);
+            if (result.Event != HotkeyEvent.None && !_events.IsAddingCompleted)
+            {
+                var at = Environment.TickCount64;
+                _events.Add(() => Pressed?.Invoke(result.Event, at));
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Checking the held button", ex);
+        }
+    }
+
     public void Dispose()
     {
+        _watcher.Dispose();
         SystemEvents.SessionSwitch -= OnSessionSwitch;
         _events.CompleteAdding();
         if (_threadId != 0) Native.PostThreadMessage(_threadId, Native.WM_QUIT, 0, 0);

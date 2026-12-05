@@ -57,6 +57,42 @@ public sealed class HotkeyTracker(Func<HotkeyKind> binding, Func<int, bool>? sti
         lock (_gate) return isDown ? Press(vk) : Release(vk);
     }
 
+    /// <summary>True while the button is believed to be held.</summary>
+    public bool Holding
+    {
+        get { lock (_gate) return _holding is not null; }
+    }
+
+    /// <summary>
+    /// Checks a held button against the real world, because Windows does not tell Nova about keys
+    /// pressed or released while a program running as administrator is in front (Task Manager,
+    /// say). Without this, the release goes unseen and the button stays "held" for good.
+    /// </summary>
+    /// <param name="blind">
+    /// True when the window in front is one the hook cannot hear. Keys Nova hides from Windows
+    /// look released to it, so nothing else can say whether they are still down.
+    /// </param>
+    public KeyResult Sweep(bool blind)
+    {
+        lock (_gate)
+        {
+            if (_holding is not { } held) return default;
+            var gone = blind || (stillDown is not null
+                && held.Any(k => !_swallowed.Contains(k) && !_lifted.Contains(k) && !stillDown(k)));
+            if (!gone) return default;
+
+            // Hidden keys stay listed so their real release, when seen, is hidden too.
+            foreach (var key in held)
+            {
+                _down.Remove(key);
+                _lifted.Remove(key);
+            }
+
+            _holding = null;
+            return new KeyResult(HotkeyEvent.Stopped, false);
+        }
+    }
+
     /// <summary>
     /// Nova Mode began while the button was held. Returns the keys other apps still think are
     /// down, which must now be released; their repeats stay hidden.
