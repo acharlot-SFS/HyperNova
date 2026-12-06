@@ -131,10 +131,11 @@ internal static class Screenshots
                              ("uninstall", "ready", Setup.SetupWindow.ForUninstall(place)),
                              ("uninstall-working", "working", Setup.SetupWindow.ForUninstall(place)),
                              ("uninstall-done", "done", Setup.SetupWindow.ForUninstall(place)),
+                             ("uninstall-failed", "failed", Setup.SetupWindow.ForUninstall(place)),
                          })
                 {
                     dialog.Preview(stage);
-                    Save(dialog, 520, 356, Path.Combine(folder, $"{theme}-setup-{name}.png".ToLowerInvariant()));
+                    Save(dialog, 520, ((FrameworkElement)dialog.Content).Height, Path.Combine(folder, $"{theme}-setup-{name}.png".ToLowerInvariant()));
                     dialog.Close();
                 }
             }

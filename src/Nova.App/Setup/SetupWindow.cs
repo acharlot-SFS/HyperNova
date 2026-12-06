@@ -18,6 +18,7 @@ internal sealed class SetupWindow : Window
 {
     private enum Stage { Ready, Working, Done, Failed }
 
+    private Grid? _root; // the whole window, whose height can grow a little
     private const double Width0 = 520, Height0 = 356, HeaderHeight = 138, MarkSize = 72;
 
     private readonly Func<Action<string>, IProgress<DownloadProgress>, Task<string?>> _work;
@@ -96,7 +97,7 @@ internal sealed class SetupWindow : Window
             Children = { _cancel, _primary },
         };
 
-        var root = new Grid { Width = Width0, Height = Height0 };
+        var root = _root = new Grid { Width = Width0, Height = Height0 };
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -180,6 +181,8 @@ internal sealed class SetupWindow : Window
     private void Show(Stage stage)
     {
         _stage = stage;
+        // A failure says more, and the removal screen also has its switch: a little more room.
+        if (_root is not null) _root.Height = Height0 + (stage == Stage.Failed && _option is not null ? 32 : 0);
         var working = stage == Stage.Working;
         _spinner.Visibility = working ? Visibility.Visible : Visibility.Collapsed;
         _mark.Data = working ? Logo.Middle : Logo.Shape;
@@ -281,9 +284,10 @@ internal sealed class SetupWindow : Window
         {
             Nova.Engine.Log.Error("Setup", e);
             Show(Stage.Failed);
-            _heading.Text = "That did not work";
-            _words.Text = "You can try again. Nothing else on this computer was changed.";
-            _said.Text = e.Message;
+            var removing = _open is null;
+            _heading.Text = SetupProblem.Headline(removing);
+            _words.Text = SetupProblem.Words(e, removing);
+            _said.Text = SetupProblem.Detail(e);
         }
     }
 
@@ -390,9 +394,10 @@ internal sealed class SetupWindow : Window
         Show(stage == "working" ? Stage.Working : stage == "done" ? Stage.Done : stage == "failed" ? Stage.Failed : Stage.Ready);
         if (stage == "failed")
         {
-            _heading.Text = "That did not work";
-            _words.Text = "You can try again. Nothing else on this computer was changed.";
-            _said.Text = "The file is being used by another process.";
+            var sample = new IOException("The process cannot access the file because it is being used by another process.", unchecked((int)0x80070020));
+            _heading.Text = SetupProblem.Headline(removing: _open is null);
+            _words.Text = SetupProblem.Words(sample, removing: _open is null);
+            _said.Text = SetupProblem.Detail(sample);
         }
 
         _pop.BeginAnimation(ScaleTransform.ScaleXProperty, null);

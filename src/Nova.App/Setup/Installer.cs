@@ -219,9 +219,11 @@ internal static class Installer
                     process.Kill();
                     process.WaitForExit(10_000);
                 }
-                catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
+                catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or
+                                              IOException or UnauthorizedAccessException or NotSupportedException)
                 {
-                    // It has already gone, or belongs to someone else.
+                    // It has already gone, belongs to someone else, or its file cannot be looked at (a copy
+                    // that was removed while running, say). None of those is a reason to stop.
                 }
             }
         }
