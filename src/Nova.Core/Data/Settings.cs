@@ -55,7 +55,7 @@ public sealed class Settings
     public bool ShowOverlay { get; set; } = true;
 
     // Commands
-    public bool RemoteEnabled { get; set; }
+    public bool RemoteEnabled { get; set; } = true;
     public bool ConfirmDestructive { get; set; } = true;
 
     /// <summary>Let an on-device model work out requests that are not exact commands.</summary>
@@ -121,7 +121,7 @@ public sealed class Settings
 
     // App
     public AppTheme Appearance { get; set; } = AppTheme.System;
-    public bool LaunchAtStartup { get; set; }
+    public bool LaunchAtStartup { get; set; } = true;
     public bool OnboardingDone { get; set; }
 
     /// <param name="usable">Which models are here to be asked; keywords for the others are ignored.</param>

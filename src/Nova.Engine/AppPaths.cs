@@ -5,6 +5,9 @@ public static class AppPaths
 {
     private static string? Override => Environment.GetEnvironmentVariable("NOVA_HOME") is { Length: > 0 } h ? h : null;
 
+    /// <summary>True for a test or trial copy kept apart with NOVA_HOME, which must not change the real computer.</summary>
+    public static bool KeptApart => Override is not null;
+
     public static string Data => Override is { } home
         ? Path.Combine(home, "data")
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NovaVoice");

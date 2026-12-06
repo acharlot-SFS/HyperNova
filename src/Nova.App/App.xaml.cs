@@ -160,7 +160,8 @@ public partial class App : Application
         SystemEvents.UserPreferenceChanged += OnWindowsPreferenceChanged;
 
         // Keep "Start with Windows" pointing at the copy actually being used.
-        if (data.Settings.LaunchAtStartup) StartupRegistration.Apply(true);
+        // A copy kept apart for trying things never takes the entry over.
+        if (data.Settings.LaunchAtStartup && !AppPaths.KeptApart) StartupRegistration.Apply(true);
 
         var background = e.Args.Contains("--background");
         if (!background || !data.Settings.OnboardingDone || !NovaEngine.ModelsInstalled(data.Settings)) ShowMain();

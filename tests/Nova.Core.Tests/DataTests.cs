@@ -33,6 +33,27 @@ public sealed class DataTests : IDisposable
     }
 
     [Fact]
+    public void ANewInstallPressesByNameAndStartsWithWindows()
+    {
+        var fresh = new DataStore(_dir, new Xor());
+        Assert.True(fresh.Settings.RemoteEnabled);
+        Assert.True(fresh.Settings.LaunchAtStartup);
+    }
+
+    [Fact]
+    public void ChoicesAlreadyMadeAreKeptWhenTheDefaultsChange()
+    {
+        var store = new DataStore(_dir, new Xor());
+        store.Settings.RemoteEnabled = false;
+        store.Settings.LaunchAtStartup = false;
+        store.SaveSettings();
+
+        var again = new DataStore(_dir, new Xor());
+        Assert.False(again.Settings.RemoteEnabled);
+        Assert.False(again.Settings.LaunchAtStartup);
+    }
+
+    [Fact]
     public void ACustomButtonIsRememberedAndOldSettingsStillLoad()
     {
         var store = new DataStore(_dir, new Xor());
