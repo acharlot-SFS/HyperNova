@@ -90,11 +90,22 @@ internal static class Screenshots
                 for (var pass = 0; pass < 2; pass++)
                     Save(window, 1124, 1010, Path.Combine(folder, $"{theme}-guide.png".ToLowerInvariant()));
 
-                foreach (var step in new[] { 0, 1, 2 })
+                foreach (var step in new[] { 0, 1, 2, 3 })
                 {
                     window.ShowSetup(step);
                     Save(window, 1124, 741, Path.Combine(folder, $"{theme}-setup{(step == 0 ? "" : "-" + (step + 1))}.png".ToLowerInvariant()));
                 }
+
+                // Practising Nova Mode: the first task ticks when it is switched on, the last when it is switched off.
+                window.ShowSetup(3);
+                foreach (var (on, name) in new[] { (true, "on"), (false, "off") })
+                {
+                    engine.SetCommandMode(on);
+                    System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                    Save(window, 1124, 741, Path.Combine(folder, $"{theme}-setup-4-{name}.png".ToLowerInvariant()));
+                }
+
+                window.ShowSetup(0);
                 window.Close();
             }
 
