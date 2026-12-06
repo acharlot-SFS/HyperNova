@@ -2,6 +2,8 @@
 
 *Talk to your computer, not the cloud.*
 
+**Website:** [nova-voice.pages.dev](https://nova-voice.pages.dev) (a tour of the app, with a scripted demo).
+
 **Nova** is voice typing for Windows. Hold one button, talk, and your words are typed where the
 cursor is. When you want to, switch to Nova Mode by voice and run the computer instead.
 Speech is recognised **on your own computer**: no account, no servers, no word limits.
