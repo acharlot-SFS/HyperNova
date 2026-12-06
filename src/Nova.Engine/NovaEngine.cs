@@ -101,6 +101,7 @@ public sealed class NovaEngine : IDisposable
         // Used by the speech thread.
         public Phase Phase { get; set; }
         public int Commands { get; set; }
+        public bool SwitchedOn { get; set; } // this press is the one that turned Nova Mode on
         public List<float> Rest { get; } = [];
 
         public void Dispose() => segmenter.Dispose();
@@ -813,7 +814,10 @@ public sealed class NovaEngine : IDisposable
             case Phase.Commands:
                 Notify(NoticeKind.Working, "", null);
                 var said = Transcribe(job.Samples);
-                if (said.Length > 0) Obey(hold, said, job);
+                // Right after switching on, an "um" or the word said again is not a command that failed.
+                var echo = hold is { SwitchedOn: true, Commands: 0 } &&
+                           (VoiceSession.IsOnlyNoise(said) || _session.IsCommandWord(said));
+                if (said.Length > 0 && !echo) Obey(hold, said, job);
                 // A breath, or a command with nothing to say about it: working is over all the same.
                 if (_noticeStays) Notify(NoticeKind.Success, "", 0.01);
                 return;
@@ -837,6 +841,7 @@ public sealed class NovaEngine : IDisposable
         }
 
         hold.Phase = Phase.Commands;
+        hold.SwitchedOn = true;
         _session.SetCommandMode(true);
         AnnounceMode();
     }
@@ -891,7 +896,10 @@ public sealed class NovaEngine : IDisposable
                 return;
 
             case Phase.Commands:
-                if (hold.Commands == 0) Notify(NoticeKind.Warning, "Didn't catch a command", 2.5);
+                // Switching on and letting go is a whole thing to have done, not a command that was missed.
+                // As when switching back to typing, the marker for the new mode stays a moment after the button.
+                if (hold is { Commands: 0, SwitchedOn: true }) Notify(NoticeKind.Command, "", 1.2);
+                else if (hold.Commands == 0) Notify(NoticeKind.Warning, "Didn't catch a command", 2.5);
                 else if (_noticeStays) Notify(NoticeKind.Success, "", 0.01);
                 return;
         }

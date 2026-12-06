@@ -38,7 +38,9 @@ internal static class Practice
             var computer = new RecordingExecutor();
             var notices = new ConcurrentQueue<string>();
             using var engine = new NovaEngine(data, computer, mic, null, null);
+            var kinds = new ConcurrentQueue<NoticeKind>();
             engine.Notified += n => notices.Enqueue(n.Text);
+            engine.Notified += n => kinds.Enqueue(n.Kind);
             if (!await engine.LoadAsync())
             {
                 Console.WriteLine(engine.Problem);
@@ -99,6 +101,21 @@ internal static class Practice
             string Said() => string.Join(" / ", notices.Where(n => n.Length > 0));
 
             Check("practice starts in typing mode", !engine.CommandMode);
+
+            // Switching on and letting go: confirmed, not reported as a missed command.
+            Hold("mode");
+            Check("saying only the command word leaves the Nova marker showing, with no complaint", engine.CommandMode && kinds.LastOrDefault() == NoticeKind.Command && Said().Length == 0, $"{kinds.LastOrDefault()} {Said()}");
+            notices.Clear();
+            engine.HandleHotkey(HotkeyEvent.Started);
+            mic.Play(Audio("mode"));
+            engine.HandleHotkey(HotkeyEvent.Stopped); // let go at once, with no pause after the word
+            engine.SetCommandMode(false);
+            engine.HandleHotkey(HotkeyEvent.Started);
+            mic.Play(Audio("mode"));
+            engine.HandleHotkey(HotkeyEvent.Stopped);
+            Thread.Sleep(3000);
+            Check("also when let go the moment the word is said", engine.CommandMode && kinds.LastOrDefault() == NoticeKind.Command && Said().Length == 0, $"{kinds.LastOrDefault()} {Said()}");
+            engine.SetCommandMode(false);
 
             Hold("mode", "click_play");
             Check("“Click Play” presses the practice Play button", pressed.ToArray() is ["Play"], string.Join(",", pressed) + " | " + Said());
