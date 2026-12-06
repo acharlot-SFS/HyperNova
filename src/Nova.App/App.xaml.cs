@@ -61,6 +61,13 @@ public partial class App : Application
         // Installing and uninstalling come before the one-Nova rule: an older copy may be running.
         if (RunSetup(e.Args)) return;
 
+        // Setup starts a new install once, out of sight, so that its first start is not the one anyone sees.
+        if (e.Args.Contains("--warmup"))
+        {
+            WarmUp();
+            return;
+        }
+
         // A restart is started by the copy it replaces, which is still closing.
         if (Array.IndexOf(e.Args, "--after") is >= 0 and var at && at + 1 < e.Args.Length &&
             int.TryParse(e.Args[at + 1], out var closing))
@@ -167,6 +174,28 @@ public partial class App : Application
         if (!background || !data.Settings.OnboardingDone || !NovaEngine.ModelsInstalled(data.Settings)) ShowMain();
 
         _ = LoadAsync();
+    }
+
+    // The start of Nova without anything shown: the same data, the same speech model load, then done.
+    // Exits with 0, whether or not there was a model to load; a start that closes on its own does not.
+    private void WarmUp()
+    {
+        var data = new DataStore(AppPaths.Data, new DpapiProtector());
+        if (!NovaEngine.ModelsInstalled(data.Settings))
+        {
+            Shutdown(0);
+            return;
+        }
+
+        var catalog = new AppCatalog();
+        _ = Task.Run(catalog.All); // as a real start does, at the same moment
+        var engine = new NovaEngine(data, new ActionExecutor(catalog, () => true));
+        _ = Task.Run(async () =>
+        {
+            await engine.LoadAsync();
+            engine.Dispose();
+            Dispatcher.Invoke(() => Shutdown(0));
+        });
     }
 
     // True when this launch was about installing or uninstalling, which has now been done with.

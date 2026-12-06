@@ -156,23 +156,46 @@ internal static class Installer
     /// <summary>Starts the installed copy.</summary>
     public static void Open(InstallPlace place)
     {
-        // Files only just written may still be being checked by Windows, which makes a program started
-        // at once on them slow to start. Reading them through first lets that finish.
-        var buffer = new byte[1 << 20];
-        foreach (var path in new[] { place.Program }.Concat(Directory.EnumerateFiles(place.Folder, "*", SearchOption.AllDirectories)).Distinct())
+        using var _ = Process.Start(new ProcessStartInfo(place.Program) { UseShellExecute = false, WorkingDirectory = place.Folder });
+    }
+
+    /// <summary>
+    /// Starts the installed copy once, out of sight, and waits for it to load the speech model and
+    /// finish. A copy of Nova has sometimes closed on its very first start after being installed,
+    /// during that load, and run perfectly on every start after. Having that first start happen here,
+    /// repeated if it closes, means the start the person sees is never the first.
+    /// </summary>
+    public static void WarmUp(InstallPlace place)
+    {
+        for (var attempt = 1; attempt <= 3; attempt++)
         {
             try
             {
-                using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, buffer.Length, FileOptions.SequentialScan);
-                while (file.Read(buffer, 0, buffer.Length) > 0) { }
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                // Starting it is still the right thing to do.
-            }
-        }
+                using var process = Process.Start(new ProcessStartInfo(place.Program, "--warmup")
+                {
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    WorkingDirectory = place.Folder,
+                });
+                if (process is null) return;
+                if (!process.WaitForExit(60_000))
+                {
+                    process.Kill();
+                    Nova.Engine.Log.Info($"First start, attempt {attempt}: still going after a minute, so it was stopped");
+                    return;
+                }
 
-        using var _ = Process.Start(new ProcessStartInfo(place.Program) { UseShellExecute = false, WorkingDirectory = place.Folder });
+                Nova.Engine.Log.Info($"First start, attempt {attempt}: ended with code {process.ExitCode}");
+                if (process.ExitCode == 0) return;
+            }
+            catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
+            {
+                Nova.Engine.Log.Error("First start", e);
+                return;
+            }
+
+            Thread.Sleep(1000);
+        }
     }
 
     // Any copy of Nova holds its files, and only one can run at a time. In a sandbox, only the

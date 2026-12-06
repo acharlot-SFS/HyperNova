@@ -429,21 +429,30 @@ internal sealed class SetupWindow : Window
         return new SetupWindow(title, explanation, go, null, async (step, progress) =>
         {
             await Task.Run(() => Installer.Install(place, step));
-            if (models.Count == 0) return null;
 
             // Installed either way; a download that fails is offered again when Nova opens.
-            try
+            if (models.Count > 0)
             {
-                await Task.Run(() => step("Downloading the local speech model")); // off this thread, so it may wait its turn
-                foreach (var pack in models)
-                    await ModelManager.InstallAsync(pack, pack.Id == ModelPack.Vad.Id ? null : progress);
-                return null;
+                try
+                {
+                    await Task.Run(() => step("Downloading the local speech model")); // off this thread, so it may wait its turn
+                    foreach (var pack in models)
+                        await ModelManager.InstallAsync(pack, pack.Id == ModelPack.Vad.Id ? null : progress);
+                }
+                catch (Exception e)
+                {
+                    Nova.Engine.Log.Error("Fetching the speech model during setup", e);
+                    return "Nova is installed, but its local speech model could not be downloaded. Open Nova and it will offer to try again.";
+                }
             }
-            catch (Exception e)
+
+            // Nova's first start happens here, unseen, so that opening it is never the first.
+            await Task.Run(() =>
             {
-                Nova.Engine.Log.Error("Fetching the speech model during setup", e);
-                return "Nova is installed, but its local speech model could not be downloaded. Open Nova and it will offer to try again.";
-            }
+                step("Starting Nova for the first time");
+                Installer.WarmUp(place);
+            });
+            return null;
         }, doneTitle, doneText, place);
     }
 
