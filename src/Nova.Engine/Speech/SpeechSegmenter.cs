@@ -26,6 +26,8 @@ public sealed class SpeechSegmenter : IDisposable
         if (!ModelManager.IsInstalled(ModelPack.Vad))
             throw new FileNotFoundException("The speech detector is not downloaded yet.");
 
+        SpeechLibraries.Ensure(TimeSpan.FromSeconds(90));
+
         var config = new VadModelConfig();
         config.SileroVad.Model = ModelManager.FileOf(ModelPack.Vad);
         config.SileroVad.Threshold = 0.5f;

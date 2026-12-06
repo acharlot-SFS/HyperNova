@@ -35,6 +35,9 @@ public sealed class SpeechRecognizer : IDisposable
     // loading has gone through. If Nova is found with it next time, the log says where it was.
     private static OfflineRecognizer LoadCarefully(ModelPack pack)
     {
+        // Before anything is noted or loaded: the right copy of the runtime, or no load at all.
+        SpeechLibraries.Ensure(TimeSpan.FromSeconds(90));
+
         var note = Path.Combine(AppPaths.Data, "loading-speech-model.txt");
         try
         {

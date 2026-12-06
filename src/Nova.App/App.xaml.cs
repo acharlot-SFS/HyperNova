@@ -58,6 +58,17 @@ public partial class App : Application
             return;
         }
 
+        // First of all, before Windows or anything else in this program can load its own onnxruntime.dll:
+        // take Nova's. If it cannot be had at once, the speech engine tries again when it needs it.
+        try
+        {
+            SpeechLibraries.Ensure(TimeSpan.FromSeconds(2));
+        }
+        catch (Exception problem) when (problem is IOException or InvalidOperationException)
+        {
+            Log.Info($"The speech library was not ready at once ({problem.GetType().Name}); it will be tried again when needed");
+        }
+
         // Installing and uninstalling come before the one-Nova rule: an older copy may be running.
         if (RunSetup(e.Args)) return;
 
