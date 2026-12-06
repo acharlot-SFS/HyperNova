@@ -111,6 +111,42 @@ public sealed class NovaEngine : IDisposable
 
     private readonly DataStore _data;
     private readonly IActionExecutor _executor;
+
+    /// <summary>
+    /// While set, commands go to this and not to the computer, and nothing is saved to the history.
+    /// Used for practising Nova Mode in first-run setup.
+    /// </summary>
+    public IActionExecutor? Practice { get; set; }
+
+    /// <summary>
+    /// False while someone is still being shown round: saying the command word then switches nothing
+    /// on, and neither does the tray or the window. First-run setup holds Nova Mode back until it
+    /// teaches it.
+    /// </summary>
+    public bool CommandModeAllowed { get; set; } = true;
+
+    private IActionExecutor Exec => Practice ?? _executor;
+
+    /// <summary>
+    /// Starts practising Nova Mode: commands now go to a stand-in that can only press the named
+    /// buttons and scroll, and Nova is in typing mode to begin with. Returns the stand-in, so the
+    /// practice area can follow what is said.
+    /// </summary>
+    public PracticeExecutor StartPractice(IReadOnlyList<string> buttons)
+    {
+        SetCommandMode(false);
+        var practice = new PracticeExecutor(_executor, buttons);
+        Practice = practice;
+        return practice;
+    }
+
+    /// <summary>Back to the real computer, in typing mode.</summary>
+    public void EndPractice()
+    {
+        if (Practice is null) return;
+        Practice = null;
+        SetCommandMode(false);
+    }
     private readonly ICommandInterpreter? _interpreter;
     private readonly DelegateModels? _delegates;
     private readonly VoiceSession _session;
@@ -337,6 +373,12 @@ public sealed class NovaEngine : IDisposable
         StateChanged?.Invoke();
     }
 
+    /// <summary>
+    /// While set, the button only reports to this and does not start Nova. Used to let someone check
+    /// the button they have chosen.
+    /// </summary>
+    public Action<HotkeyEvent>? HotkeyObserver { get; set; }
+
     public void HandleHotkey(HotkeyEvent e) => HandleHotkey(e, Environment.TickCount64);
 
     /// <param name="at">
@@ -345,6 +387,13 @@ public sealed class NovaEngine : IDisposable
     /// </param>
     public void HandleHotkey(HotkeyEvent e, long at)
     {
+        // Someone is only trying the button, as in first-run setup: show them it was seen, and do nothing.
+        if (HotkeyObserver is { } observer)
+        {
+            observer(e);
+            return;
+        }
+
         switch (e)
         {
             case HotkeyEvent.Started: StartTalking(at); break;
@@ -360,7 +409,7 @@ public sealed class NovaEngine : IDisposable
     /// </summary>
     public void SetCommandMode(bool on)
     {
-        if (on == CommandMode) return;
+        if (on == CommandMode || on && !CommandModeAllowed) return;
         _session.SetCommandMode(on);
         if (on) PrepareInterpreter();
         StateChanged?.Invoke();
@@ -561,6 +610,17 @@ public sealed class NovaEngine : IDisposable
     }
 
     /// <summary>Records for a fixed time, for the microphone test.</summary>
+    /// <summary>
+    /// What the speech model hears in a recording, for checking a microphone. Nothing is typed or
+    /// kept. Null if the model is not loaded yet.
+    /// </summary>
+    public Task<string?> HearAsync(float[] samples)
+    {
+        SpeechRecognizer? recognizer;
+        lock (_audio) recognizer = _recognizer;
+        return recognizer is null ? Task.FromResult<string?>(null) : Task.Run<string?>(() => recognizer.Transcribe(samples));
+    }
+
     public async Task<float[]> RecordAsync(TimeSpan duration, CancellationToken ct = default)
     {
         var buffer = new List<float>();
@@ -568,7 +628,14 @@ public sealed class NovaEngine : IDisposable
         try
         {
             if (!TryOpenMic()) return [];
-            await Task.Delay(duration, ct);
+            try
+            {
+                await Task.Delay(duration, ct);
+            }
+            catch (OperationCanceledException)
+            {
+                // Stopped early: what was heard so far is what comes back.
+            }
         }
         finally
         {
@@ -760,6 +827,15 @@ public sealed class NovaEngine : IDisposable
 
     private void SwitchToCommands(Hold hold)
     {
+        if (!CommandModeAllowed)
+        {
+            // Said too early: that word is not typed, nothing is switched on, and what follows is typed as usual.
+            hold.Phase = hold.HandsFree ? Phase.Typing : Phase.TypingTheRest;
+            Cue(Chime.Heard);
+            Notify(NoticeKind.Warning, "Please continue with the setup.", 3);
+            return;
+        }
+
         hold.Phase = Phase.Commands;
         _session.SetCommandMode(true);
         AnnounceMode();
@@ -825,6 +901,16 @@ public sealed class NovaEngine : IDisposable
 
     private void Handle(Outcome outcome, string heard, TimeSpan duration)
     {
+        // Practising: the model is never asked, and nothing but the practice area's own buttons is pressed.
+        if (Practice is { } practice && outcome.Kind is OutcomeKind.NeedsInterpretation or OutcomeKind.Delegate or
+                OutcomeKind.OnScreen or OutcomeKind.ModelOn or OutcomeKind.AwaitingScreen &&
+            !(outcome.Actions is [ClickByName named] && practice.CanSee(named.Name)))
+        {
+            Cue(Chime.Heard);
+            Notify(NoticeKind.Warning, $"Heard “{Trim(heard.TrimEnd('.', '!', '?'))}”. That works after setup.", 3.5);
+            return;
+        }
+
         switch (outcome.Kind)
         {
             case OutcomeKind.BackToTyping:
@@ -881,7 +967,7 @@ public sealed class NovaEngine : IDisposable
 
     private Front InFront()
     {
-        var app = _executor.Foreground();
+        var app = Exec.Foreground();
         return new Front(app.Window, app.DisplayName, app.Kind == AppKind.Browser);
     }
 
@@ -905,7 +991,7 @@ public sealed class NovaEngine : IDisposable
         var phrase = outcome.Phrase!;
 
         // With press-by-name on, a button of exactly that name beats the model's opinion.
-        if (outcome.Actions is [ClickByName click] && _executor.CanSee(click.Name))
+        if (outcome.Actions is [ClickByName click] && Exec.CanSee(click.Name))
         {
             Run(outcome.Actions, heard, duration, confirmed: false);
             return;
@@ -983,7 +1069,7 @@ public sealed class NovaEngine : IDisposable
         try
         {
             Notify(NoticeKind.Working, saying, null);
-            return _executor.OnScreen(target);
+            return Exec.OnScreen(target);
         }
         finally
         {
@@ -1051,12 +1137,12 @@ public sealed class NovaEngine : IDisposable
             if (i > 0 && actions[i - 1] is OpenApp or OpenUrl && action is TypeText or InsertText or Send or PressKeys &&
                 !WaitForNewWindow(before, launching))
             {
-                if (action is TypeText pending) _executor.Copy(Clean(pending.Heard, _executor.Foreground()));
+                if (action is TypeText pending) Exec.Copy(Clean(pending.Heard, Exec.Foreground()));
                 Notify(NoticeKind.Warning, "Still opening. Your words are copied, press Ctrl+V", 5);
                 return false;
             }
 
-            if (action is OpenApp or OpenUrl) before = _executor.Foreground().Window;
+            if (action is OpenApp or OpenUrl) before = Exec.Foreground().Window;
 
             ActionResult result;
             switch (action)
@@ -1066,16 +1152,16 @@ public sealed class NovaEngine : IDisposable
                     continue;
 
                 case InsertText own:
-                    result = _executor.Insert(own.Text);
+                    result = Exec.Insert(own.Text);
                     break;
 
-                case RunApp { Command: AppCommand.ShowHelp }:
+                case RunApp { Command: AppCommand.ShowHelp } when Practice is null:
                     HelpRequested?.Invoke();
                     Notify(NoticeKind.Success, "Here are the commands", 1.5);
                     continue;
 
                 default:
-                    result = _executor.Execute(action, confirmed);
+                    result = Exec.Execute(action, confirmed);
                     break;
             }
 
@@ -1092,6 +1178,12 @@ public sealed class NovaEngine : IDisposable
                 AskModel(retryPhrase, out var code, out var better) && !better.SequenceEqual(actions))
             {
                 Guess(better, code, heard, duration);
+                return false;
+            }
+
+            if (Practice is not null && !result.Ok && result.Message == PracticeExecutor.Refused)
+            {
+                Notify(NoticeKind.Warning, $"Heard “{Trim(heard.TrimEnd('.', '!', '?'))}”. That works after setup.", 3.5);
                 return false;
             }
 
@@ -1117,7 +1209,7 @@ public sealed class NovaEngine : IDisposable
         var limit = TimeSpan.FromSeconds(launching ? 8 : 2);
         while (timer.Elapsed < limit)
         {
-            if (_executor.Foreground().Window is var now && now != 0 && now != before)
+            if (Exec.Foreground().Window is var now && now != 0 && now != before)
             {
                 Thread.Sleep(700); // let it put the cursor somewhere
                 return true;
@@ -1140,7 +1232,7 @@ public sealed class NovaEngine : IDisposable
 
     private bool Dictate(string heard, TimeSpan duration)
     {
-        var app = _executor.Foreground();
+        var app = Exec.Foreground();
         var text = Clean(heard, app);
         if (text.Length == 0)
         {
@@ -1148,7 +1240,7 @@ public sealed class NovaEngine : IDisposable
             return false;
         }
 
-        var result = _executor.Insert(text);
+        var result = Exec.Insert(text);
         Record(HistoryKind.Dictation, heard, text);
         // In typing mode the words appearing are confirmation enough; the marker just goes away.
         // Anything else (copied instead, or failed) still needs saying.
@@ -1159,14 +1251,14 @@ public sealed class NovaEngine : IDisposable
 
     private void Record(HistoryKind kind, string heard, string text)
     {
-        if (!_data.Settings.SaveHistory) return;
+        if (!_data.Settings.SaveHistory || Practice is not null) return;
         _data.History.Add(new HistoryEntry
         {
             At = DateTimeOffset.Now,
             Kind = kind,
             Heard = heard,
             Text = text,
-            App = _executor.Foreground().DisplayName,
+            App = Exec.Foreground().DisplayName,
             Words = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length,
         });
     }

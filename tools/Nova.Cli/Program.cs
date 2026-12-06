@@ -17,6 +17,7 @@ return args.FirstOrDefault() switch
     "gpus" => Gpus.Run(args[1..]),
     "cuda" => await Gpus.Cuda(args[1..]),
     "mic" => Mic.Run(args[1..]),
+    "practice" => args.Length > 1 ? await Practice.Run(args[1]) : Usage(),
     "eval" => args.Length > 1
         ? await Reasoning.Evaluate(args[1], args.Length > 2 && int.TryParse(args[2], out var t) ? t : null,
             !args.Contains("--quiet"))
@@ -38,6 +39,7 @@ static int Usage()
           think "<request>"...       what the on-device model makes of a request
           gpus [name]                list the graphics cards, and load a model on one (or "cpu")
           cuda [install|remove]      show, download or remove the NVIDIA add-on (NOVA_CUDA=0 turns it off)
+          practice <folder>          check first-run practice reaches nothing outside its box (scripts\make-practice-audio.ps1)
           mic [name] [--hot]         time how long a microphone takes to open and to deliver sound
           bench                      time each language model on the CPU and the graphics card
           eval <file.tsv> [threads]  score the model against acceptable answers
