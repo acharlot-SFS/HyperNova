@@ -21,6 +21,11 @@ public partial class PillWindow : Window
 
     private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
     private double _heard;  // the latest loudness, 0 to 1
+    private double _heardAt; // when it came
+
+    // The microphone reports every few hundredths of a second while it is open. Once it stops, as when
+    // the button is let go, the last loudness is old news: the lines lie flat, whatever is on screen.
+    private const double StaleAfter = 0.15;
     private readonly double[] _levels = new double[BarCount]; // what is drawn, following it
     private readonly double[] _own = new double[BarCount];    // each line's share of it, for now
     private readonly Random _random = new();
@@ -394,7 +399,11 @@ public partial class PillWindow : Window
         () => (Settings.DefaultVoiceColour, Settings.DefaultCommandColour);
 
     /// <summary>Takes the microphone level; the lines are moved towards it frame by frame.</summary>
-    public void SetLevel(float peak) => _heard = Loudness(peak);
+    public void SetLevel(float peak)
+    {
+        _heard = Loudness(peak);
+        _heardAt = _clock.Elapsed.TotalSeconds;
+    }
 
     /// <summary>
     /// From 0 to 1, by loudness as the ear hears it (decibels): room noise is flat, and ordinary
@@ -453,12 +462,13 @@ public partial class PillWindow : Window
             for (var i = 0; i < BarCount; i++) _own[i] = 0.62 + 0.55 * _random.NextDouble();
         }
 
+        var heard = _clock.Elapsed.TotalSeconds - _heardAt > StaleAfter ? 0 : _heard;
         for (var i = 0; i < BarCount; i++)
         {
             // Tallest in the middle; each line jumps a little differently from its neighbours.
             var fromCentre = (i - (BarCount - 1) / 2.0) / ((BarCount - 1) / 2.0);
             var shape = 0.35 + 0.65 * Math.Cos(fromCentre * Math.PI / 2);
-            var target = Math.Min(1, _heard * shape * _own[i]);
+            var target = Math.Min(1, heard * shape * _own[i]);
             var time = target > _levels[i] ? Rise : Fall;
             _levels[i] += (target - _levels[i]) * (1 - Math.Exp(-seconds / time));
             _bars[i].Height = Dot + (TallestBar - Dot) * _levels[i];
