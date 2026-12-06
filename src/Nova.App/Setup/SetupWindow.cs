@@ -32,7 +32,8 @@ internal sealed class SetupWindow : Window
     private readonly TextBox _heading = Ui.Text("", "PageTitle");
     private readonly TextBox _words = Ui.Text("");
     private readonly TextBox _said = Ui.Text("", "Hint");
-    private readonly StackPanel _steps = new() { HorizontalAlignment = HorizontalAlignment.Center };
+    // Each row is centred on its own, so a longer one arriving never moves the ones above it.
+    private readonly StackPanel _steps = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly Button _cancel;
     private readonly Button _primary;
 
@@ -237,6 +238,10 @@ internal sealed class SetupWindow : Window
         if (_stage == Stage.Working) e.Cancel = true;
     }
 
+    // The least time a step is shown being worked on before it is ticked off.
+    private const int MinimumStep = 1000;
+    private long _stepStarted;
+
     private async void OnPrimary()
     {
         if (_stage == Stage.Done)
@@ -254,7 +259,21 @@ internal sealed class SetupWindow : Window
         try
         {
             var progress = new Progress<DownloadProgress>(Download);
-            _note = await _work(label => Dispatcher.Invoke(() => Step(label)), progress);
+            _stepStarted = 0;
+            // Called from the thread doing the work: each step is held on screen long enough to be
+            // seen being worked on, and then ticked, even when it takes no time at all.
+            _note = await _work(label =>
+            {
+                var left = MinimumStep - (Environment.TickCount64 - Interlocked.Read(ref _stepStarted));
+                if (_stepStarted != 0 && left > 0) Thread.Sleep((int)left);
+                Dispatcher.Invoke(() =>
+                {
+                    Step(label);
+                    Interlocked.Exchange(ref _stepStarted, Environment.TickCount64);
+                });
+            }, progress);
+            var rest = MinimumStep - (Environment.TickCount64 - Interlocked.Read(ref _stepStarted));
+            if (_stepStarted != 0 && rest > 0) await Task.Delay((int)rest);
             FinishStep();
             Show(Stage.Done);
         }
@@ -283,16 +302,26 @@ internal sealed class SetupWindow : Window
     }
 
     // Each step is shown as it starts, and ticked when the next one begins.
+    private StackPanel? _step; // the step being worked on, and the words in it
+    private TextBox? _stepWords;
+
     private void Step(string label)
     {
         FinishStep();
         var dot = new Ellipse { Width = 8, Height = 8, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         dot.SetResourceReference(Shape.FillProperty, "Accent");
         dot.BeginAnimation(OpacityProperty, new DoubleAnimation(1, 0.25, TimeSpan.FromMilliseconds(500)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever });
-        _glyph = new Grid { Width = 20, Height = 20, Children = { dot } };
+        _glyph = new Grid { Width = 20, Height = 20, Margin = new Thickness(0, 0, 8, 0), Children = { dot } };
         var words = Ui.Text(label);
         words.VerticalAlignment = VerticalAlignment.Center;
-        _steps.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 5), Children = { _glyph, words } });
+        _stepWords = words;
+        _step = new StackPanel
+        {
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Margin = new Thickness(0, 0, 0, 5),
+            Children = { new StackPanel { Orientation = Orientation.Horizontal, Children = { _glyph, words } } },
+        };
+        _steps.Children.Add(_step);
     }
 
     private void FinishStep()
@@ -300,7 +329,7 @@ internal sealed class SetupWindow : Window
         if (_glyph is null) return;
         var tick = new Path
         {
-            Data = Geometry.Parse("M0,5 L4,9 L12,1"), StrokeThickness = 2.2, StrokeLineJoin = PenLineJoin.Round,
+            Data = Geometry.Parse("M0,4.5 L3.5,8 L10,1"), StrokeThickness = 2, StrokeLineJoin = PenLineJoin.Round,
             StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
         };
@@ -319,11 +348,17 @@ internal sealed class SetupWindow : Window
     {
         if (_bar is null)
         {
-            _bar = new ProgressBar { Maximum = 100, Width = 220, Height = 6, Margin = new Thickness(28, 0, 0, 2), HorizontalAlignment = HorizontalAlignment.Left };
+            // Under the words of the step, and as long as they are, whatever they say.
+            _bar = new ProgressBar { Maximum = 100, Height = 6, Margin = new Thickness(28, 9, 0, 2), HorizontalAlignment = HorizontalAlignment.Left };
+            if (_stepWords is not null) _bar.SetBinding(WidthProperty, new System.Windows.Data.Binding("ActualWidth") { Source = _stepWords });
             _barText = Ui.Text("", "Hint");
-            _barText.Margin = new Thickness(28, 0, 0, 6);
-            _steps.Children.Add(_bar);
-            _steps.Children.Add(_barText);
+            _barText.Margin = new Thickness(28, 0, 0, 0);
+            _barText.HorizontalAlignment = HorizontalAlignment.Left;
+            // Centred under the bar: as wide as it is, with the numbers in the middle.
+            _barText.TextAlignment = TextAlignment.Center;
+            if (_stepWords is not null) _barText.SetBinding(WidthProperty, new System.Windows.Data.Binding("ActualWidth") { Source = _stepWords });
+            (_step ?? _steps).Children.Add(_bar);
+            (_step ?? _steps).Children.Add(_barText);
         }
 
         _bar.Value = progress.Total > 0 ? progress.Received * 100.0 / progress.Total : 0;
@@ -399,7 +434,7 @@ internal sealed class SetupWindow : Window
             // Installed either way; a download that fails is offered again when Nova opens.
             try
             {
-                Dispatch(step, "Downloading the local speech model");
+                await Task.Run(() => step("Downloading the local speech model")); // off this thread, so it may wait its turn
                 foreach (var pack in models)
                     await ModelManager.InstallAsync(pack, pack.Id == ModelPack.Vad.Id ? null : progress);
                 return null;
@@ -411,8 +446,6 @@ internal sealed class SetupWindow : Window
             }
         }, doneTitle, doneText, place);
     }
-
-    private static void Dispatch(Action<string> step, string label) => step(label);
 
     public static SetupWindow ForUninstall(InstallPlace place)
     {
