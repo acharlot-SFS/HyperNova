@@ -51,8 +51,10 @@ builds the setup file a release offers. PowerShell's default `Restricted` policy
 scripts; whether to allow them is your choice, and the two commands above need none of them.
 
 Setup itself downloads the speech detector and the standard speech model (about 461 MB, once,
-checked against their published fingerprints), so Nova is ready when it first opens. Its first run
-then tests your microphone and gives you a box to practise in. **Nothing else is ever downloaded unless you press Download for it.**
+checked against their published fingerprints), so Nova is ready when it first opens. A short welcome guide then has you check your
+button, test your microphone by saying a sentence, try typing, and practise Nova Mode in a box that
+cannot reach the rest of your computer. Pressing things by name and starting with Windows are on for
+a new install; switch either off under Settings. **Nothing else is ever downloaded unless you press Download for it.**
 
 ## Using it
 
