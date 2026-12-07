@@ -279,15 +279,23 @@
 
     <section id="install" class="section narrow">
       <h2>Get Nova</h2>
-      <p class="sub">Nova is built from source. With the .NET 10 SDK installed, run these in PowerShell:</p>
-      <pre><code>git clone https://github.com/acharlot-SFS/HyperNova.git
-cd HyperNova
-dotnet publish src\Nova.App -c Release -r win-x64 --self-contained true -o dist\Nova
-.\dist\Nova\Nova.exe</code></pre>
-      <p class="sub">Setup downloads the local speech model (about 461 MB, once) so Nova is ready the first time it opens. A short welcome guide then helps you choose your button, test your microphone with a sentence, try typing, and practise Nova Mode in a safe practice area that cannot touch your computer.</p>
+      <p class="sub">Free, and everything runs on your own computer.</p>
+      <div class="card get">
+        <div class="get-top">
+          <svg class="get-mark"><use href="#nova"/></svg>
+          <div><h3>Nova for Windows</h3><p>Windows 10 or 11, 64-bit</p></div>
+          <a class="button primary" href="https://github.com/acharlot-SFS/HyperNova/releases/latest">View on GitHub</a>
+        </div>
+        <ol class="get-steps">
+          <li><b>1</b><span>On the latest release, download the <em>Nova-Setup</em> file.</span></li>
+          <li><b>2</b><span>Run it and press <em>Install</em>. The speech model (461 MB) comes with it.</span></li>
+          <li><b>3</b><span>Follow the short welcome guide, then hold your button and talk.</span></li>
+        </ol>
+      </div>
+      <p class="get-code">Source code: <a href="https://github.com/acharlot-SFS/HyperNova">HyperNova on GitHub</a></p>
       <div class="notice">
         <b>Windows 11 Smart App Control</b>
-        <p>If it is on, Windows can refuse to run programs it does not recognise, including ones you built yourself. The README explains your options. Nova never changes that setting.</p>
+        <p>If it is on, Windows can refuse to run programs it does not recognise, and Nova's setup file is not code-signed. The README explains your options. Nova never changes that setting.</p>
       </div>
     </section>
   </main>
