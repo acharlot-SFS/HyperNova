@@ -49,9 +49,11 @@
       <p class="tagline">Talk to your computer,<br><span>not the cloud.</span></p>
 
       <button class="orbit" id="play-logo" type="button" aria-label="Play the demo">
-        <span class="ring outer"></span>
-        <span class="ring inner"></span>
-        <svg><use href="#nova"/></svg>
+        <svg class="rings" viewBox="0 0 240 240" aria-hidden="true">
+          <circle class="ring outer" cx="120" cy="120" r="111.25"/>
+          <circle class="ring inner" cx="120" cy="120" r="85.25"/>
+        </svg>
+        <svg class="face"><use href="#nova"/></svg>
       </button>
 
       <h1>Hold one button. Talk.<br><span class="scribe">It types.</span> <span class="novaink">Or it acts.</span></h1>

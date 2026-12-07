@@ -98,12 +98,14 @@ kbd {
   position: relative; display: grid; place-items: center; width: 240px; height: 240px; margin: 18px auto 0;
   background: none; border: 0; padding: 0; cursor: pointer; color: var(--scribe); border-radius: 50%;
 }
-.orbit svg { width: 116px; height: 116px; transition: scale .15s; }
-.orbit:hover svg { scale: 1.08; }
-.orbit:active svg { scale: 1.2; }
-.ring { position: absolute; border-radius: 50%; border: 1.5px solid currentColor; animation: breathe 5s ease-in-out infinite; }
-.ring.outer { inset: 8px; opacity: .2; }
-.ring.inner { inset: 34px; opacity: .42; animation-delay: .4s; }
+.orbit .face { width: 116px; height: 116px; transition: scale .15s; }
+.orbit:hover .face { scale: 1.08; }
+.orbit:active .face { scale: 1.2; }
+/* Drawn as vector circles: a rounded CSS border that is being resized can flash thin lines across it. */
+.rings { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.ring { fill: none; stroke: currentColor; stroke-width: 1.5; transform-origin: 120px 120px; animation: breathe 5s ease-in-out infinite; }
+.ring.outer { opacity: .2; }
+.ring.inner { opacity: .42; animation-delay: .4s; }
 @keyframes breathe { 50% { transform: scale(1.04); } }
 
 .hero h1 { font-size: clamp(32px, 5.4vw, 54px); line-height: 1.15; margin: 20px 0 14px; letter-spacing: -.02em; }
