@@ -3,7 +3,7 @@
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
 $source = Join-Path $root "dist\Nova"
-$target = Join-Path $env:LOCALAPPDATA "Programs\NovaVoice"
+$target = Join-Path $env:LOCALAPPDATA "Programs\HyperNova"
 $shortcut = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Nova.lnk"
 
 if (-not (Test-Path (Join-Path $source "Nova.exe"))) { throw "Run .\scripts\publish.ps1 first." }

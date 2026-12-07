@@ -1,4 +1,4 @@
-# NovaVoice
+# HyperNova
 
 *Talk to your computer, not the cloud.*
 
@@ -8,7 +8,7 @@
 cursor is. When you want to, switch to Nova Mode by voice and run the computer instead.
 Speech is recognised **on your own computer**: no account, no servers, no word limits.
 
-(NovaVoice is the name of this repository. The app itself and its spoken word are "Nova".)
+(HyperNova is the name of this repository. The app itself and its spoken word are "Nova".)
 
 ## Install
 
@@ -16,9 +16,9 @@ Requires Windows 10/11 (64-bit), a microphone, about 2.5 GB of disk and 8 GB of 
 included.
 
 1. Download **`Nova-Setup-<version>.exe`** from the
-   [latest release](https://github.com/acharlot-SFS/NovaVoice/releases/latest).
+   [latest release](https://github.com/acharlot-SFS/HyperNova/releases/latest).
 2. Run it and press **Install**. Nova is installed for your account only, to
-   `%LOCALAPPDATA%\Programs\NovaVoice`, with a Start menu entry. No administrator is needed.
+   `%LOCALAPPDATA%\Programs\HyperNova`, with a Start menu entry. No administrator is needed.
 
 **To update,** download the newer setup and run it: it offers **Update**, closes Nova, replaces it
 and opens it again. Your settings, history and models are kept.
@@ -44,7 +44,7 @@ dotnet publish src\Nova.App -c Release -r win-x64 --self-contained true -o dist\
 ```
 
 If you do not have the code yet, first run
-`git clone https://github.com/acharlot-SFS/NovaVoice.git` and `cd NovaVoice`.
+`git clone https://github.com/acharlot-SFS/HyperNova.git` and `cd HyperNova`.
 
 `scripts\publish.ps1`, `install.ps1` and `uninstall.ps1` automate this, and `scripts\release.ps1`
 builds the setup file a release offers. PowerShell's default `Restricted` policy refuses to run
@@ -312,7 +312,7 @@ against its published fingerprint. It needs an NVIDIA driver that supports CUDA 
 restarts once to start using it. The row has a switch to turn it off and a button to remove it.
 
 If it cannot start (an old driver, say), Nova carries on with Vulkan, then the processor, and the
-row says so. The error log, `%APPDATA%\NovaVoice\nova.log`, records which libraries were loaded.
+row says so. The error log, `%APPDATA%\HyperNova\nova.log`, records which libraries were loaded.
 **This has not yet been run on an NVIDIA card.** Vulkan on NVIDIA and Intel graphics has not been
 tried either.
 
@@ -331,10 +331,10 @@ Everything stays on the computer. Your voice is turned into text in memory and n
 
 | What | Where |
 | --- | --- |
-| Downloaded models | `%LOCALAPPDATA%\NovaVoice\models` |
-| Settings | `%APPDATA%\NovaVoice\settings.json` |
-| History, your commands, words and shortcuts (encrypted for your Windows account) | `%APPDATA%\NovaVoice` |
-| Log (kinds of error, and which graphics libraries loaded; never what was said) | `%APPDATA%\NovaVoice\nova.log` |
+| Downloaded models | `%LOCALAPPDATA%\HyperNova\models` |
+| Settings | `%APPDATA%\HyperNova\settings.json` |
+| History, your commands, words and shortcuts (encrypted for your Windows account) | `%APPDATA%\HyperNova` |
+| Log (kinds of error, and which graphics libraries loaded; never what was said) | `%APPDATA%\HyperNova\nova.log` |
 
 History can be switched off or erased under **Settings → General**. The only network use is
 downloading a model when you ask for it.

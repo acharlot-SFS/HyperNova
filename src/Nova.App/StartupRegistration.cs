@@ -6,7 +6,7 @@ namespace Nova.App;
 internal static class StartupRegistration
 {
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    private const string Name = "NovaVoice";
+    private const string Name = "HyperNova";
 
     public static void Apply(bool enabled)
     {

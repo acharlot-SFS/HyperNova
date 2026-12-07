@@ -16,8 +16,8 @@ public partial class App : Application
 {
     // NOVA_INSTANCE lets a test copy run beside the real one, which would otherwise take its place.
     private static readonly string Instance = Environment.GetEnvironmentVariable("NOVA_INSTANCE") ?? "";
-    private static readonly string InstanceName = @"Local\NovaVoice.Instance" + Instance;
-    private static readonly string ShowSignalName = @"Local\NovaVoice.Show" + Instance;
+    private static readonly string InstanceName = @"Local\HyperNova.Instance" + Instance;
+    private static readonly string ShowSignalName = @"Local\HyperNova.Show" + Instance;
 
     private Mutex? _instance;
     private EventWaitHandle? _showSignal;

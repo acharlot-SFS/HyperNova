@@ -23,17 +23,17 @@ internal sealed record InstallPlace(string Folder, string Shortcut, string Name,
         if (Environment.GetEnvironmentVariable("NOVA_SETUP_SANDBOX") is { Length: > 0 } sandbox)
         {
             var root = Path.GetFullPath(sandbox);
-            return new(Path.Combine(root, "app"), Path.Combine(root, "Nova.lnk"), "NovaVoiceSandbox",
+            return new(Path.Combine(root, "app"), Path.Combine(root, "Nova.lnk"), "HyperNovaSandbox",
                 [Path.Combine(root, "data")], true);
         }
 
         var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         var roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
         return new(
-            Path.Combine(local, "Programs", "NovaVoice"),
+            Path.Combine(local, "Programs", "HyperNova"),
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Nova.lnk"),
-            "NovaVoice",
-            [Path.Combine(roaming, "NovaVoice"), Path.Combine(local, "NovaVoice")],
+            "HyperNova",
+            [Path.Combine(roaming, "HyperNova"), Path.Combine(local, "HyperNova")],
             false);
     }
 }
@@ -212,7 +212,7 @@ internal static class Installer
                     if (process.MainModule?.FileName is not { } path) continue;
                     var ours = place.Sandbox
                         ? path.StartsWith(place.Folder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
-                        : FileVersionInfo.GetVersionInfo(path).ProductName == "Nova Voice";
+                        : FileVersionInfo.GetVersionInfo(path).ProductName == "HyperNova";
                     if (!ours) continue;
                     closing?.Invoke();
                     closing = null; // said once

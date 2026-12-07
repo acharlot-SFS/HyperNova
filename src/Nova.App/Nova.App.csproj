@@ -14,7 +14,7 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>false</SelfContained>
     <Version>1.0.6</Version>
-    <Product>Nova Voice</Product>
+    <Product>HyperNova</Product>
     <Description>Voice typing and voice commands for Windows, on your own computer.</Description>
   </PropertyGroup>
 

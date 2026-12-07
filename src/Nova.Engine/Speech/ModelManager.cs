@@ -213,7 +213,7 @@ public static class ModelManager
     private static async Task DownloadAsync(ModelPack pack, string path, IProgress<DownloadProgress>? progress, CancellationToken ct)
     {
         using var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("NovaVoice/1.0");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("HyperNova/1.0");
 
         var existing = File.Exists(path) ? new FileInfo(path).Length : 0;
         using var request = new HttpRequestMessage(HttpMethod.Get, pack.Url);

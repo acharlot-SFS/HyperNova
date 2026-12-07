@@ -260,7 +260,7 @@ public static class CudaBackend
     private static async Task FetchAsync(Part part, string path, long before, IProgress<DownloadProgress>? progress, CancellationToken ct)
     {
         using var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("NovaVoice/1.0");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("HyperNova/1.0");
 
         var existing = File.Exists(path) ? new FileInfo(path).Length : 0;
         if (existing > part.Bytes) existing = 0; // not what it should be: start over

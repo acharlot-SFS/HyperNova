@@ -7,12 +7,12 @@ $ErrorActionPreference = "Stop"
 if (Get-Process -Name Nova -ErrorAction SilentlyContinue) { throw "Nova is running. Quit it from the notification area, then run this again." }
 
 $paths = @(
-    (Join-Path $env:LOCALAPPDATA "Programs\NovaVoice"),
+    (Join-Path $env:LOCALAPPDATA "Programs\HyperNova"),
     (Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Nova.lnk")
 )
 if ($RemoveData) {
-    $paths += (Join-Path $env:APPDATA "NovaVoice")
-    $paths += (Join-Path $env:LOCALAPPDATA "NovaVoice")
+    $paths += (Join-Path $env:APPDATA "HyperNova")
+    $paths += (Join-Path $env:LOCALAPPDATA "HyperNova")
 }
 
 foreach ($path in $paths) {
@@ -21,5 +21,5 @@ foreach ($path in $paths) {
         Write-Host "Removed $path"
     }
 }
-Remove-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name NovaVoice -ErrorAction SilentlyContinue
+Remove-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name HyperNova -ErrorAction SilentlyContinue
 Write-Host "Done."

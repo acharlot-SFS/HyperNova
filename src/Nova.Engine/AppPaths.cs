@@ -10,7 +10,7 @@ public static class AppPaths
 
     public static string Data => Override is { } home
         ? Path.Combine(home, "data")
-        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NovaVoice");
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "HyperNova");
 
     // Models are large and replaceable, so they live outside the roaming profile.
     // NOVA_MODELS lets test runs share one download.
@@ -18,7 +18,7 @@ public static class AppPaths
         ? m
         : Override is { } home
             ? Path.Combine(home, "models")
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NovaVoice", "models");
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HyperNova", "models");
 
     public static string Log => Path.Combine(Data, "nova.log");
 }

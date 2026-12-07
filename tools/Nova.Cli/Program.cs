@@ -29,7 +29,7 @@ return args.FirstOrDefault() switch
 static int Usage()
 {
     Console.WriteLine("""
-        nova-cli: diagnostics for Nova Voice
+        nova-cli: diagnostics for HyperNova
 
           models                     show which models are installed
           models install <id|all>    download parakeet-v2, parakeet-v3, parakeet-110m, canary-180m, vad, reasoner[-qwen35-4b|-gemma4-e4b]
