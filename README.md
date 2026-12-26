@@ -202,6 +202,9 @@ Pick one under **Settings → Models**. All run on your computer.
 | **Parakeet 0.6B v2 (standard, default)** | 460 MB | English | CC BY 4.0 |
 | Parakeet 0.6B v3 | 465 MB | 25 European | CC BY 4.0 |
 
+The two 0.6B models are downloaded from [a copy on Nova's releases page](https://github.com/acharlot-SFS/HyperNova/releases/tag/models-v1),
+so the file Nova checks for does not change underneath it. The others come from their publishers.
+
 Measured with two of Windows' synthetic voices, with and without added static. Expect different
 numbers with a real voice in a real room. Memory is for the speech recognizer only.
 

@@ -30,6 +30,9 @@ notices are published in those repositories.
 | Qwen3.5 4B | Alibaba Cloud (Qwen), packaged by Unsloth | Apache 2.0 |
 | Gemma 4 E4B | Google, packaged by the llama.cpp project | Apache 2.0 |
 
+Nova downloads the two Parakeet TDT 0.6B models from copies kept on its own releases page. The model
+files in them are as the sherpa-onnx project published them.
+
 ## Downloaded only if you choose the NVIDIA speed-up
 
 These are fetched when you press Download on that row. They are not part of this repository or of

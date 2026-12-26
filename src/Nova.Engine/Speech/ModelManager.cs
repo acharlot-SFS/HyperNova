@@ -10,19 +10,27 @@ public sealed record ModelPack(
 {
     private const string Releases = "https://github.com/k2-fsa/sherpa-onnx/releases/download/";
 
+    // The two large speech models are kept on Nova's own releases page: the sherpa-onnx project
+    // replaces files under the same name, which an app that checks each file cannot follow.
+    private const string Copies = "https://github.com/acharlot-SFS/HyperNova/releases/download/models-v1/";
+
     private static readonly string[] TransducerFiles = ["encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"];
 
     public static readonly ModelPack ParakeetEnglish = new(
         "parakeet-v2", "English (Parakeet TDT 0.6B v2)",
-        Releases + "asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2", 482_468_385,
-        "6fc4426b54aa549a0019b8a75b8dea59164e71790a37ac56a045ad57f915f714",
+        Copies + "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2", 482_468_651,
+        "92978dea1d8e1b80b37516973c16087d3d1f0ed102769ccad8c264f022d00671",
         true, "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8", TransducerFiles);
 
     public static readonly ModelPack ParakeetMultilingual = new(
         "parakeet-v3", "25 languages (Parakeet TDT 0.6B v3)",
-        Releases + "asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2", 487_170_055,
-        "1495e91b59d7fc53ddca91f3431758ec99f8fa253fdb0e1e851be0f72b14b0f9",
-        true, "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8", TransducerFiles);
+        Copies + "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2", 488_140_948,
+        "45894326b0394a80b928be7f80dad937e94275acd0ebbd8de356c95f4d539f9d",
+        true, "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8", TransducerFiles)
+    {
+        // Most of the encoder is in this file. Copies downloaded before Nova 1.1.1 have it all in one.
+        AlsoRead = ["encoder.int8.weights"],
+    };
 
     /// <summary>About a fifth the size, for computers short of memory. English only.</summary>
     public static readonly ModelPack ParakeetSmall = new(
@@ -91,6 +99,11 @@ public sealed record ModelPack(
     /// </summary>
     public bool KeepsCopyOfInstructions { get; init; }
 
+    /// <summary>
+    /// Files the speech library reads besides <see cref="Files"/>, which not every copy of a model has.
+    /// </summary>
+    public string[] AlsoRead { get; init; } = [];
+
     /// <summary>The site the file comes from, for telling the user.</summary>
     public string Source => new Uri(Url).Host;
 
@@ -134,7 +147,7 @@ public static class ModelManager
         var buffer = new byte[1 << 20];
         var clock = Stopwatch.StartNew();
         var waited = false;
-        foreach (var name in pack.Files)
+        foreach (var name in pack.Files.Concat(pack.AlsoRead.Where(f => File.Exists(Path.Combine(FolderOf(pack), f)))))
         {
             var path = Path.Combine(FolderOf(pack), name);
             for (var attempt = 1; ; attempt++)
@@ -207,7 +220,8 @@ public static class ModelManager
             File.Move(download, FileOf(pack), overwrite: true);
         }
 
-        if (!IsInstalled(pack)) throw new InvalidDataException($"{pack.Title} did not unpack completely.");
+        if (!IsInstalled(pack) || !pack.AlsoRead.All(f => File.Exists(Path.Combine(FolderOf(pack), f))))
+            throw new InvalidDataException($"{pack.Title} did not unpack completely.");
     }
 
     private static async Task DownloadAsync(ModelPack pack, string path, IProgress<DownloadProgress>? progress, CancellationToken ct)

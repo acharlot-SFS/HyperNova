@@ -222,7 +222,7 @@ public sealed class SetupPage : UserControl
 
         var details = new StackPanel();
         details.Children.Add(Ui.Text(
-            $"One download of about {missing.Sum(p => p.Bytes) / 1_048_576.0:0} MB, once, from the open-source sherpa-onnx project on GitHub. " +
+            $"One download of about {missing.Sum(p => p.Bytes) / 1_048_576.0:0} MB, once, from GitHub. " +
             "Each file is checked against its published fingerprint.", "Hint"));
         foreach (var pack in missing) details.Children.Add(Ui.Text("•  " + pack.Title, "Hint"));
 
